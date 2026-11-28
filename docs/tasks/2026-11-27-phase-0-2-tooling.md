@@ -1,7 +1,7 @@
 # Task: Phase 0.2 tooling — uv project, ruff, mypy, pytest, pre-commit, CI, PR template
 
 **Date:** 2026-11-27
-**Status:** approved
+**Status:** done
 **Risk:** high. It adds CI and the security tooling (gitleaks, the binary-file block) that later guardrails depend on. Each file is easy to revert, but a weak config here quietly weakens every later PR. **Stop condition:** if the gitleaks pre-commit hook can't build without installing Go or any other tool, stop and ask the owner. Don't install anything.
 
 ## Goal
@@ -76,12 +76,12 @@ Anyone (owner or agent) can clone the repo, run `uv sync`, and get the same Pyth
 Run in order. Record the output for each step.
 
 **Local checks**
-1. [ ] `uv sync --locked` exits 0, and `uv run python --version` prints `Python 3.12.x`.
-2. [ ] `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy` and `uv run pytest` each exit 0. pytest reports `1 passed`.
-3. [ ] `uv run pre-commit install && uv run pre-commit run --all-files` exits 0, with every hook `Passed`, or `Skipped` where no files match.
+1. [x] `uv sync --locked` exits 0, and `uv run python --version` prints `Python 3.12.x`.
+2. [x] `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy` and `uv run pytest` each exit 0. pytest reports `1 passed`.
+3. [x] `uv run pre-commit install && uv run pre-commit run --all-files` exits 0, with every hook `Passed`, or `Skipped` where no files match.
 
 **Gitleaks blocks a secret**
-4. [ ] Add `scratch_secret.txt` containing a fake GitHub token: `ghp_` followed by 36 random alphanumerics, not a real token.
+4. [x] Add `scratch_secret.txt` containing a fake GitHub token: `ghp_` followed by 36 random alphanumerics, not a real token.
    - `git add` it, then `git commit` it. The commit is rejected, and the `gitleaks` hook shows `Failed`.
    - Then `git reset scratch_secret.txt && rm scratch_secret.txt`.
    - `git log --all --name-only | grep -c scratch_secret.txt` prints `0`.
@@ -89,27 +89,27 @@ Run in order. Record the output for each step.
    - Nothing is pushed while the file exists.
 
 **Edge cases for the binary block**
-5. [ ] Staging `docs/x.JPG` (uppercase) makes `uv run pre-commit run no-binaries-outside-synthetic` fail.
-6. [ ] Staging `evals/data/synthetic/x.pdf` makes the same command pass.
-7. [ ] Unstage and delete both files afterwards. `git status --short` shows neither.
+5. [x] Staging `docs/x.JPG` (uppercase) makes `uv run pre-commit run no-binaries-outside-synthetic` fail.
+6. [x] Staging `evals/data/synthetic/x.pdf` makes the same command pass.
+7. [x] Unstage and delete both files afterwards. `git status --short` shows neither.
 
 **Edge case for mypy**
-8. [ ] A temporary `src/crinkl/_bad.py` containing `def f(x): return x` makes `uv run mypy` fail. That proves the strictness setting is live. Delete the file afterwards.
+8. [x] A temporary `src/crinkl/_bad.py` containing `def f(x): return x` makes `uv run mypy` fail. That proves the strictness setting is live. Delete the file afterwards.
 
 **Must not change**
-9. [ ] `git diff --name-only main...HEAD` lists exactly the files in the table above (with the final test path), and nothing else.
-10. [ ] `git diff main...HEAD -- CLAUDE.md` shows changes only in Commands, Conventions and Current phase. Every other section is byte-identical.
-11. [ ] `git rev-parse origin/main` is still `657ce3e…`, both before and after the PR is opened.
+9. [x] `git diff --name-only main...HEAD` lists exactly the files in the table above (with the final test path), and nothing else.
+10. [x] `git diff main...HEAD -- CLAUDE.md` shows changes only in Commands, Conventions and Current phase. Every other section is byte-identical.
+11. [x] `git rev-parse origin/main` is still `657ce3e…`, both before and after the PR is opened.
 
 **CI**
-12. [ ] Each `uses:` line in `ci.yml` matches `@[0-9a-f]{40}`. Check with `grep -E 'uses:' .github/workflows/ci.yml | grep -vE '@[0-9a-f]{40}'`, which must print nothing.
-13. [ ] Push the branch and run `gh pr create` with the template filled in. `gh pr checks <n> --watch` exits 0, with `checks`, `data-files` and `gitleaks` all passing.
+12. [x] Each `uses:` line in `ci.yml` matches `@[0-9a-f]{40}`. Check with `grep -E 'uses:' .github/workflows/ci.yml | grep -vE '@[0-9a-f]{40}'`, which must print nothing.
+13. [x] Push the branch and run `gh pr create` with the template filled in. `gh pr checks <n> --watch` exits 0, with `checks`, `data-files` and `gitleaks` all passing.
 
 **Review**
-14. [ ] The reviewer and security-reviewer subagents run on the diff before the PR opens. Fix their findings, or list them in the PR.
+14. [x] The reviewer and security-reviewer subagents run on the diff before the PR opens. Fix their findings, or list them in the PR.
 
 **A PR can't switch off the CI scan** (added after security review)
-15. [ ] Run the CI gitleaks step's script, using the local pinned gitleaks binary, in throwaway scratch repos outside crinkl:
+15. [x] Run the CI gitleaks step's script, using the local pinned gitleaks binary, in throwaway scratch repos outside crinkl:
     - A leak behind a `gitleaks:allow` comment plus a `.gitleaks.toml` allowlist: exits 1.
     - A leak plus a `.gitleaksignore` holding its fingerprint: exits 1 with the `::error::` message.
     - A nested `.gitleaksignore` with no leak: exits 1.
@@ -117,7 +117,7 @@ Run in order. Record the output for each step.
     - These tests used the macOS build of gitleaks v8.30.1 from pre-commit. The Linux release binary CI downloads was not tested separately. The owner accepted that, because it's the same version with the same flags.
 
 **CI backs up the binary block** (security review #1, re-review #1 and #2)
-16. [ ] Pull the `data-files` job's `run:` text out of `ci.yml` and run it in scratch clones, with the env the workflow passes in:
+16. [x] Pull the `data-files` job's `run:` text out of `ci.yml` and run it in scratch clones, with the env the workflow passes in:
     - PR adds and then deletes `docs/s.pdf`: exits 1 and lists it.
     - PR adds only a synthetic PNG: exits 0.
     - PR renames a synthetic PNG to `docs/a.PNG`: exits 1.
@@ -126,7 +126,7 @@ Run in order. Record the output for each step.
     - A push with an unknown `before` SHA: exits non-zero, so it fails closed.
 
 **Hooks pinned by SHA** (added after security review #4)
-17. [ ] Each `rev:` in `.pre-commit-config.yaml` is a 40-character SHA with a `# frozen: vX` comment. Check with `grep -E '^\s+rev:' .pre-commit-config.yaml | grep -vE 'rev: [0-9a-f]{40} # frozen: v'`, which must print nothing.
+17. [x] Each `rev:` in `.pre-commit-config.yaml` is a 40-character SHA with a `# frozen: vX` comment. Check with `grep -E '^\s+rev:' .pre-commit-config.yaml | grep -vE 'rev: [0-9a-f]{40} # frozen: v'`, which must print nothing.
     - Each SHA matches its tag in `git ls-remote`.
 
 ## Decisions (owner, 2026-11-27)
