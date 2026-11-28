@@ -39,7 +39,7 @@ A free, multi-tenant web app for small accounting and tax firms. Firm staff uplo
 ## Agent lanes (ADR 0010)
 
 - Work happens in lanes, each in its own git worktree: **library** (`src/crinkl/`), **eval** (`evals/`), **api** (`api/`, from Phase 5), **web** (`web/`, from Phase 6). Reviewers are read-only.
-- Stay inside your lane. Owner-only paths: `.github/`, `.claude/`, `CLAUDE.md`, `lanes.yaml`, `docs/decisions/`, dependency files. Propose changes to those; don't make them.
+- Stay inside your lane. Owner-only paths: `.github/`, `.claude/`, `CLAUDE.md`, `lanes.yaml`, `docs/decisions/`, dependency files. Change one only when a task spec the owner approved names that exact file. Otherwise, propose the change instead of making it. Every change to these paths goes through a PR the owner reviews.
 - The lane guard hook and the CI scope check enforce this (from Phase 0.3). If one blocks you, stop and say what you needed, rather than working around it.
 - Agents never merge. The owner merges every PR.
 
