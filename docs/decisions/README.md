@@ -2,15 +2,22 @@
 
 One file per decision. Never edit an accepted record's decision — supersede it with a new record and link both ways.
 
+Dated notes may be appended to an accepted record under a `## Notes` heading to clarify it or point to related records. A note never changes the decision.
+
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-postgres-primary-database.md) | Postgres as the primary database | Accepted |
 | [0002](0002-row-level-security.md) | Tenant isolation with Postgres Row-Level Security | Accepted |
 | [0003](0003-postgres-job-queue.md) | Postgres-backed job queue, no Redis | Accepted |
-| [0004](0004-llm-data-policy.md) | LLM sees redacted OCR text only, routed by failure type | Accepted |
+| [0004](0004-llm-data-policy.md) | LLM sees redacted OCR text only, routed by failure type | Superseded by 0012 |
 | [0005](0005-envelope-encryption.md) | App-level envelope encryption with per-business keys | Accepted |
-| [0006](0006-single-business-tenancy.md) | One business per account for v0.1 | Accepted |
+| [0006](0006-single-business-tenancy.md) | One business per account for v0.1 | Superseded by 0008 |
 | [0007](0007-receipt-archive.md) | Receipt and statement archive | Accepted |
+| [0008](0008-firm-client-tenancy.md) | Firms with many client businesses, staff-only logins, MFA | Accepted |
+| [0009](0009-license-and-public-repo.md) | AGPL-3.0 license and a public repository | Accepted |
+| [0010](0010-agent-development-workflow.md) | Agent development workflow: lanes, bot identity, human-only merges | Accepted |
+| [0011](0011-matching-engine.md) | Matching engine: record linkage with global assignment | Accepted |
+| [0012](0012-extraction-data-policy.md) | Extraction: manual entry for handwriting, LLM evaluated on synthetic data only | Accepted |
 
 ## Template
 
@@ -18,6 +25,7 @@ One file per decision. Never edit an accepted record's decision — supersede it
 # NNNN. Title
 
 - Status: Proposed | Accepted | Superseded by NNNN
+- Supersedes: NNNN (only if it replaces an earlier record)
 - Date: YYYY-MM-DD
 - Decider: Aayush Rai
 

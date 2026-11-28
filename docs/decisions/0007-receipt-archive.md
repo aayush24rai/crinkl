@@ -12,7 +12,7 @@ Constraints:
 - ADR 0005 encrypts files and sensitive fields, so the database can't filter or search encrypted fields directly.
 - Crinkl is a free, single-maintainer project. If it ever shuts down, users must not lose their records.
 
-## Proposed scope (v0.1)
+## Decision (v0.1 scope)
 - Every uploaded receipt and statement is kept, encrypted, in R2, linked to its extracted data and match.
 - Browse by year / month / vendor / match status; open a receipt next to its bank transaction.
 - Download any single file.
@@ -49,3 +49,7 @@ Constraints:
 - Crinkl becomes a system of record, not just a matcher. Durability and export matter as much as accuracy.
 - Privacy page must state where files live, how long they're kept, and how to get them out.
 - Storage quota becomes a real limit to communicate in the UI.
+
+## Notes
+
+**2026-11-27:** Section heading changed from "Proposed scope" to "Decision" (editorial; the record was already accepted). The yearly audit pack contains the **original photos only**, plus the CSV index. Cleaned copies stay viewable in the app but are not exported. Originals are the record auditors want, and leaving out cleaned copies halves the zip size.

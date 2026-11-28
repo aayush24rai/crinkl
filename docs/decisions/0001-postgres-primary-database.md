@@ -19,3 +19,7 @@ Postgres (Neon free tier) as the single source of truth.
 - One database for data, tenancy enforcement, and the job queue.
 - Schema migrations required from day one.
 - Revisit search if receipt search becomes a real need and Postgres full-text search can't keep up — add a search index then, fed from Postgres.
+
+## Notes
+
+**2026-11-27:** ADR 0005 encrypts OCR text and vendor names, so Postgres full-text search cannot run on them. Search is handled by ADR 0007 (decrypt-then-filter). Do not add full-text search on encrypted fields.

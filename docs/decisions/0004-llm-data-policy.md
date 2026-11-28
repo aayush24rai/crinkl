@@ -1,6 +1,6 @@
 # 0004. LLM sees redacted OCR text only, routed by failure type
 
-- Status: Accepted
+- Status: Superseded by [0012](0012-extraction-data-policy.md)
 - Date: 2026-11-05
 - Decider: Aayush Rai
 

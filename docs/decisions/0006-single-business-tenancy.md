@@ -1,6 +1,6 @@
 # 0006. One business per account for v0.1
 
-- Status: Accepted
+- Status: Superseded by [0008](0008-firm-client-tenancy.md)
 - Date: 2026-11-05
 - Decider: Aayush Rai
 

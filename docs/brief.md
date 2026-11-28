@@ -1,0 +1,174 @@
+# Crinkl: project brief
+
+- Date: 2026-11-27
+- Owner: Aayush Rai
+- Status: decisions locked for v0.1; Phase 0 (foundations) in progress
+
+## Problem
+
+Small accounting firms that prepare taxes for small-business clients receive records in messy, non-standard forms: cash purchases, handwritten receipts, checks and bills paid by hand, supplier invoices paid weeks later, and bank statements as CSV or PDF. At tax time, someone matches each bank charge to its paper by hand and chases clients for whatever is missing.
+
+Existing tools cover receipt capture and basic matching, but they fit this work poorly:
+
+- **Pricing:** practice tools such as Dext and AutoEntry charge per client, which is worst for a firm with many small clients.
+- **Client adoption:** most tools assume the client installs an app or already keeps books in Xero or QuickBooks. Many small clients do neither.
+- **Messy inputs:** handwritten receipts are a known weak spot across the market, and cash- and check-heavy clients are treated as edge cases.
+- **Accuracy claims:** vendors publish one headline accuracy number, not accuracy by input type.
+
+## Users
+
+- **Primary user: staff at small accounting and tax firms** serving many small-business clients. In v0.1 they are the only people who log in.
+- **Their clients** are small businesses with non-standard records, for example:
+  - Food trucks: lots of cash purchases and handwritten receipts.
+  - Flooring and roofing contractors: supplier invoices, checks, payments spread over time.
+- Clients do not use Crinkl directly in v0.1. The firm photographs and uploads their documents.
+- Many clients are likely on QuickBooks.
+
+## Goals and success criteria
+
+**Goals**
+
+1. Give firms one place to match every form of payment (card, check, cash, invoices and refunds) to its documentation. Flag missing receipts so staff know who to call, send uncertain items to review, and keep every record archived and exportable.
+2. Build a portfolio project that shows industry-level AI engineering: a custom matching engine, measured evals, and a scoped multi-agent development workflow with enforced guardrails.
+3. Learn CI/CD and agent scoping by building them one piece at a time, each one tested before the next is added.
+
+**Success criteria**
+
+- Each payment type counts as done only when its eval cases pass. v0.1 is done when all four types pass.
+- Accuracy is published per input type and per payment type, not as one headline number.
+- Confidence is calibrated: a stated 90% matches about 90% observed accuracy on the eval set.
+- The LLM extraction path's lift over rules alone is measured on synthetic and own receipts.
+- An automated test proves one tenant cannot read or write another tenant's data.
+- Deliberate attempts to break agent scope are blocked, and the agent log records which guardrail stopped each one.
+- Search on a synthetic 10,000-receipt business stays within the latency budget (budget set in Phase 5.9).
+
+## Scope
+
+### In (v0.1)
+
+- Firm accounts with firm staff logins and MFA. Each firm has many client businesses.
+- Bank statement upload (CSV and PDF) and receipt photo upload.
+- Extraction: image cleanup, OCR, rule-based parsing. Handwritten receipts go to a manual-entry queue.
+- An LLM extraction path, built and evaluated on synthetic and own receipts only, and switched off for client data.
+- Matching for all four payment types, built in this order: card, check, cash (ATM cash pool), invoices and refunds.
+- Review queue, results, CSV export.
+- Archive: browse, search, single-file download, and a yearly audit pack containing original photos plus a CSV index.
+- Firm dashboard: client list, a workspace per client (upload, review queue, results, archive, export), and a firm-wide "needs attention" view.
+- Public AGPL-3.0 repo with CI, security scanning, and the agent workflow, starting with two parallel lanes.
+
+### Out (v0.1)
+
+- Client logins and client upload links.
+- QuickBooks connection. A read-only connection is planned for v0.2.
+- Sending any client data to a third-party LLM.
+- Handwriting OCR models and vision LLMs.
+- Paid tools and services.
+- Email ingestion and categorization (v1.0). Optional Google Drive sync (candidate). Multiple receipts per photo and line items (v0.3).
+- Running Claude inside GitHub Actions.
+
+## Requirements
+
+### Matching
+
+- Normalize every bank line and document into one schema: strip card-processor prefixes, and extract check numbers, card last-4, and payment method.
+- Shortlist candidates using date windows that depend on payment method (days for cards, up to about two months for checks, invoice terms for invoices). A check-number match goes straight to the top.
+- Score evidence (amount with tip tolerance, date, vendor similarity, last-4, check number) with weights learned from labeled eval data.
+- Solve all matches together rather than one receipt at a time, including one payment covering several invoices.
+- Treat ATM withdrawals as a cash pool and flag months where documented cash spending exceeds withdrawals.
+- Pair each refund with its original charge.
+- Calibrate confidence and use it to send each item to auto-match, review, or unmatched.
+- Learn vendor aliases from reviewer corrections, per client only. Nothing is shared across clients.
+- Show the evidence behind every match.
+
+### Data and security
+
+- Row-Level Security on `business_id` for every tenant-owned table, plus a check that the user's firm owns the client being accessed.
+- App-level envelope encryption with per-business keys. Store card last-4 only.
+- MFA for all firm staff. Audit log of data access.
+- No real user data in tests, fixtures, logs, or evals.
+- No client data sent to any third-party LLM in v0.1.
+
+### Engineering
+
+- The eval suite runs in CI. PRs that touch extraction or matching report their metric change. Only the eval lane can update the eval baseline, and only with owner approval.
+- Agent lanes are enforced by permission rules, a lane guard hook, and a CI scope check.
+- Agents push through a bot account. Branch protection, CODEOWNERS, secret scanning with push protection, Dependabot, and CodeQL are all on.
+- Everything runs on free tiers.
+
+## Decisions and why
+
+| Decision | Why | Record |
+|---|---|---|
+| Postgres (Neon) as the single source of truth | Relational data, transactions, RLS; also hosts the job queue | ADR 0001 |
+| Tenant isolation with Postgres RLS | A forgotten filter, possibly agent-written, still can't leak another tenant's data | ADR 0002 |
+| Postgres-backed job queue, no Redis | One fewer service to host on free tiers | ADR 0003 |
+| App-level envelope encryption, per-business keys | Protects database dumps and backups, not just stolen disks | ADR 0005 |
+| Archive: original + cleaned copy stored, decrypt-then-filter search, export + yearly reminder | Crinkl becomes a system of record; users must never lose their records | ADR 0007 |
+| Audit pack contains original photos only, plus the CSV index | Originals are what auditors want, at half the size | ADR 0007 note |
+| Users are small accounting firms, firm staff only, MFA, firm → many clients | The real users serve many clients; the Safeguards Rule expects MFA | ADR 0008 |
+| AGPL-3.0, public repo | Security rests on keys and access control, not hidden code; a public repo is visible for the portfolio and inspectable by firms; AGPL discourages closed hosted forks | ADR 0009 |
+| Agent workflow: lanes, bot account, two lanes first, only the owner merges | Parallel agents need enforced scope, and the guardrails themselves must be human-owned | ADR 0010 |
+| Matching engine: record linkage with global assignment, cash pool, calibrated confidence, per-client learning | Messy multi-method payments are the industry's weak spot and Crinkl's core bet | ADR 0011 |
+| All four payment types in v0.1, built card → check → cash → invoices and refunds | Full coverage is the point; the order keeps hard cases from blocking easy ones | ADR 0011 |
+| Handwritten receipts go to manual entry; LLM path evaluated on synthetic data only, off for client data | Free servers can't run handwriting models; free-tier LLMs may train on inputs, which firms can't accept | ADR 0012 |
+| v0.1 output is CSV + audit pack; QuickBooks read-only in v0.2 | Production QuickBooks access needs Intuit's app review, a privacy policy, a EULA, and encrypted token storage | Roadmap |
+| Firm dashboard in v0.1 | Staff work across many clients; the firm-wide "needs attention" view is the core value | Roadmap |
+
+## Options explored and rejected
+
+- **One business per account** (original ADR 0006): would force a firm with 40 clients into 40 logins. Superseded by ADR 0008.
+- **Apache-2.0 or MIT license:** allow closed hosted forks. **Private repo:** hides the work from hiring managers and from firms evaluating the tool.
+- **Client logins or upload links in v0.1:** more auth surface than v0.1 needs.
+- **Local handwriting OCR model:** too heavy for a free server. **Vision LLM:** sends client images to a third party.
+- **Keeping ADR 0004 as is** (opt-in, redacted text to a free-tier LLM): hard for a firm to justify under the Safeguards Rule. **No LLM at all:** loses the measured AI engineering work.
+- **QuickBooks in v0.1**, read-only or with write-back: production approval and token handling are too much for v0.1.
+- **Single-client workspace only, or a minimal upload page:** doesn't fit firm staff working across many clients.
+- **GitHub App for agent identity:** more secure through short-lived tokens, but more setup. Kept as a later upgrade.
+- **One lane at a time, or three or more lanes:** too slow, or too much coordination before the API phase.
+- **Greedy one-at-a-time matching:** an early receipt can claim a bank line that fits a later one better. **Hand-tuned weights:** not measurable.
+- **Search with unencrypted date and amount, or a blind index:** more exposure or more complexity. The hybrid stays as the revisit path (ADR 0007).
+- **Storing only the original or only the cleaned image; including cleaned copies in the audit pack** (ADR 0007).
+- **MongoDB or Elasticsearch as the primary store; Redis-based queues** (ADRs 0001, 0003).
+- **Provider-only encryption, password-derived keys, or all processing in the browser** (ADR 0005).
+- **Tools:** Everything Claude Code (too large to understand or audit), the Claude Code GitHub Action and security-review Action (need paid API tokens and wide repo permissions including workflows), claude-mem and Context Mode (sign-ins, telemetry), and the GitHub MCP server (the `gh` CLI with a scoped token does the job without issue text steering the agent).
+
+## Constraints
+
+- **Free tiers only:** Neon, Cloudflare R2, GitHub Actions (free for public repos), Intuit's Builder tier (unlimited writes, 500,000 reads a month, blocked rather than billed past that).
+- **Small free servers:** limited CPU and memory.
+- **Solo maintainer**, learning CI/CD and agent scoping while building. Claude plan usage limits how many sessions can run in parallel.
+- **FTC Safeguards Rule:** firms must have a written security program covering encryption, MFA, activity logging, and oversight of service providers. Crinkl is one of those service providers.
+- **QuickBooks API limits:** the bank feed "For Review" queue isn't available through any public API, and reconciliations can't be done through it. Production access requires app details, a privacy policy, a EULA, and Intuit's App Assessment Questionnaire.
+- **Encryption:** encrypted fields can't be filtered in SQL, so matching and search run in application code (ADRs 0005, 0007).
+
+## Open questions
+
+- **Reviewers:** a Crinkl-specific security reviewer, the official code-review plugin as a second opinion, and a planted-bug benchmark to compare them. Proposed, not confirmed.
+- **Staff roles:** a single staff role in v0.1 was assumed as the default but not confirmed.
+- **MFA method:** not yet chosen.
+- **Firm-wide views under RLS:** the API sets one `business_id` per request, but the "needs attention" view spans every client. Either loop over clients, or add a firm-level RLS setting. To decide in Phase 5.
+- **QuickBooks write-back in v0.3:** attaching receipts to matched transactions and creating cash expense entries. Proposed, not confirmed.
+- **Client upload links in a later version:** proposed, not confirmed.
+- **For the firm:**
+  - What do they do with the output (tax software, QuickBooks, something else)?
+  - Which payment cases are most common?
+  - How do clients hand over documents?
+- **Name redaction:** redacting personal names conflicts with vendors named after people ("Mike Chen Plumbing") and person-named ACH or Zelle payees. Needs eval cases.
+- **LLM for client data later:** which provider's terms a firm could accept.
+- **Search latency budget** for the 10,000-receipt test (Phase 5.9).
+- **Frontend stack:** shadcn/ui was proposed. Needs an ADR in Phase 6.
+- **Tools from the cheat sheet:** feature-dev or Superpowers, Context7, Playwright, Postgres MCP Pro (local only), Trail of Bits skills, ccusage, MarkItDown. Proposed per phase, to be approved one at a time.
+
+## Risks
+
+- **Crowded market:** basic receipt matching is common. Crinkl's edge depends on the firm workflow, messy inputs, no per-client pricing, and trust.
+- **Handwriting volume:** if many receipts are handwritten, manual entry becomes the bottleneck. The eval set should measure the share.
+- **Scope:** all four payment types in v0.1 adds the most matching complexity. Mitigated by the build order and per-type eval gates.
+- **Agents gaming the evals:** an agent that can edit both code and its tests may weaken the tests. Mitigated by separating the eval and library lanes.
+- **Third-party tools:** plugins, MCP servers, and hooks run with your permissions and can carry prompt injection.
+- **Public repo:** a committed secret is permanent in git history. A personal email in commit history is exposed.
+- **Agent permissions:** deny rules can be bypassed by unusual shell commands. The real protection is not having secrets in the agent's environment at all.
+- **Master key:** if it leaks, every per-business data key is exposed (ADR 0005).
+- **Free-tier limits:** small servers, the Intuit read cap (calls are blocked, not billed), and plan usage limits.
+- **Firm vetting:** firms must vet service providers under the Safeguards Rule. A weak or vague security story blocks adoption.
+- **Search at scale:** decrypt-then-filter slows down with very large businesses (ADR 0007 revisit trigger).
