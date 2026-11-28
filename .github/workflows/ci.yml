@@ -25,11 +25,14 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest
 
-  # Backs up the pre-commit image/PDF block, which `git commit --no-verify`
-  # skips. Plain shell with the rule defined here, so a PR can't relax it by
-  # editing repo files. Checks the final tree and every file added anywhere in
-  # the PR or push, so a file added then deleted is still caught.
-  # Keep the pattern in sync with .pre-commit-config.yaml.
+  # Backs up the pre-commit data-file block (images, PDFs, statements,
+  # spreadsheets, archives), which `git commit --no-verify` skips. Plain shell
+  # with the rule defined here, so a PR can't relax it by editing repo files.
+  # Checks the final tree and every file added anywhere in the PR or push, so a
+  # file added then deleted is still caught.
+  # Keep the pattern in sync with .pre-commit-config.yaml. Two CI-only parts:
+  # core.quotePath=false makes git print non-ASCII paths unquoted, and the
+  # optional closing quote ("?$) catches paths git still quotes (tab, ", \).
   data-files:
     runs-on: ubuntu-latest
     steps:
@@ -37,7 +40,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Block images and PDFs outside evals/data/synthetic/
+      - name: Block data files outside evals/data/synthetic/
         env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
@@ -51,10 +54,10 @@ jobs:
           else
             range="$BEFORE..HEAD"
           fi
-          files=$( { git ls-files; git log --no-renames --diff-filter=A --name-only --format= "$range"; } | sort -u)
-          bad=$(grep -iE '\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp)$' <<<"$files" | grep -vE '^evals/data/synthetic/' || true)
+          files=$( { git -c core.quotePath=false ls-files; git -c core.quotePath=false log --no-renames --diff-filter=A --name-only --format= "$range"; } | sort -u)
+          bad=$(grep -iE '(\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp|csv|tsv|ofx|qfx|qbo|qif|iif|qbw|qbb|xlsx?|xlsm|xlsb|xltx?|ods|fods|numbers|mt940|sta|bai2?|zip|gz|bz2|xz|zst|7z|rar|tar|tgz|tbz2?|txz)"?$|\.numbers/)' <<<"$files" | grep -vE '^evals/data/synthetic/' || true)
           if [ -n "$bad" ]; then
-            echo "::error::Images and PDFs may only be committed under evals/data/synthetic/ (ADR 0010). Found in this change:"
+            echo "::error::Images, PDFs, statements, spreadsheets and archives may only be committed under evals/data/synthetic/ (ADR 0010). Found in this change:"
             echo "$bad"
             exit 1
           fi

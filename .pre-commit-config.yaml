@@ -13,9 +13,9 @@ repos:
 
   - repo: local
     hooks:
-      - id: no-binaries-outside-synthetic
-        name: block images and PDFs outside evals/data/synthetic/
+      - id: no-data-files-outside-synthetic
+        name: block images, PDFs, statements, spreadsheets and archives outside evals/data/synthetic/
         language: fail
-        entry: "Images and PDFs may only be committed under evals/data/synthetic/ (ADR 0010). Never commit real receipts or statements:"
-        files: (?i)\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp)$
+        entry: "Images, PDFs, statements, spreadsheets and archives may only be committed under evals/data/synthetic/ (ADR 0010). Never commit real receipts, statements or client exports:"
+        files: (?i)(\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp|csv|tsv|ofx|qfx|qbo|qif|iif|qbw|qbb|xlsx?|xlsm|xlsb|xltx?|ods|fods|numbers|mt940|sta|bai2?|zip|gz|bz2|xz|zst|7z|rar|tar|tgz|tbz2?|txz)$|\.numbers/)
         exclude: ^evals/data/synthetic/
