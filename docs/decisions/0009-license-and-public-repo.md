@@ -27,3 +27,7 @@ Public repo under **AGPL-3.0**, made public now while the history holds no secre
 - Every security claim in the README must be true and checkable, because anyone can read the code.
 - A committed secret is permanent in git history. Any leaked key must be rotated, not just deleted.
 - Some companies avoid AGPL code. That's acceptable for this project's goals.
+
+## Notes
+
+**2026-11-27:** The repo was already public before the commit rewrite, so the original commits showed a personal email from the first push. All three existing commits were rewritten to the GitHub noreply address and force-pushed once, by the owner. Copies made before the rewrite can't be recalled. GitHub is now set to keep the email private and to block any push that exposes it.
