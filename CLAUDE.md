@@ -32,9 +32,23 @@ A free, multi-tenant web app for small accounting and tax firms. Firm staff uplo
 
 ## Conventions
 
-- Python 3.12, type hints everywhere, `ruff` for lint + format, `pytest` for tests (tooling arrives in Phase 0.2).
+- Python 3.12, type hints everywhere, `ruff` for lint + format, `mypy --strict` for types, `pytest` for tests in `tests/`.
+- `uv` manages Python, dependencies, and the lockfile. Commit `uv.lock` with any dependency change.
+- `pre-commit` runs ruff, gitleaks, and a block on images and PDFs outside `evals/data/synthetic/`. Run `uv run pre-commit install` once per clone or worktree.
 - Small PRs, one concern each. PR description: what, why, how tested, eval delta if relevant.
 - New architecture decision → new file in `docs/decisions/` using the template in `docs/decisions/README.md`.
+
+## Commands
+
+```sh
+uv sync                              # create .venv from uv.lock
+uv run pre-commit install            # once per clone or worktree
+uv run ruff check .                  # lint
+uv run ruff format .                 # format
+uv run mypy                          # type check (strict)
+uv run pytest                        # tests
+uv run pre-commit run --all-files    # every pre-commit hook on every file
+```
 
 ## Agent lanes (ADR 0010)
 
@@ -45,4 +59,4 @@ A free, multi-tenant web app for small accounting and tax firms. Firm staff uplo
 
 ## Current phase
 
-Phase 0.2 — Tooling and public-repo hygiene. See `docs/roadmap.md`.
+Phase 0.2 — Tooling and public-repo hygiene. See `docs/roadmap.md`. Python tooling, pre-commit, CI, and the PR template are in place; repo security settings (Dependabot, dependency review, CodeQL) and branch protection remain.

@@ -1,0 +1,21 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10 # frozen: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: no-binaries-outside-synthetic
+        name: block images and PDFs outside evals/data/synthetic/
+        language: fail
+        entry: "Images and PDFs may only be committed under evals/data/synthetic/ (ADR 0010). Never commit real receipts or statements:"
+        files: (?i)\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp)$
+        exclude: ^evals/data/synthetic/

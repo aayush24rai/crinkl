@@ -21,7 +21,7 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 
 ### Phase 1: Contracts and eval data
 - **1.0** Shared data contracts, done alone before lanes split: Transaction, Document, MatchResult, payment-method types. *Done when:* merged; the eval and library lanes start in parallel after this.
-- **1.1** Collect eval documents (own + synthetic only): card receipts (clean, crumpled, faded, long, with tips), handwritten receipts, check stubs, supplier invoices with partial payments, refund slips. Collect 2–3 statements (CSV + PDF) that include checks, ATM withdrawals, refunds, and processor-prefixed card lines. Use the firm's answers on common payment cases to weight the set.
+- **1.1** Collect eval documents (own + synthetic only): card receipts (clean, crumpled, faded, long, with tips), handwritten receipts, check stubs, supplier invoices with partial payments, refund slips. Collect 2–3 statements (CSV + PDF) that include checks, ATM withdrawals, refunds, and processor-prefixed card lines. Use the firm's answers on common payment cases to weight the set. *Before starting:* extend the pre-commit and CI data-file block to statement and export formats (`.csv`, `.ofx`, `.qfx`, `.xls(x)`, `.zip`) outside the synthetic paths (follow-up in `docs/tasks/2026-11-27-phase-0-2-tooling.md`).
 - **1.2** Label ground truth: vendor, date, total, tax, last-4, payment method, check number, handwritten yes/no; correct matches, including one-to-many and refund pairs.
 - **1.3** Eval harness with per-payment-type metrics, calibration, and a committed baseline; regression gate in CI. *Done when:* it runs in CI and prints metrics, even against a stub.
 
