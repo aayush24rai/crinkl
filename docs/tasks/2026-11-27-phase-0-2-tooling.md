@@ -154,6 +154,11 @@ Run in order. Record the output for each step.
   - Source: security review #2. Bank statements arrive as CSV, and a real client CSV is plain text that gitleaks won't flag. Needs its own `/task` spec.
   - The owner approved recording it in `docs/roadmap.md` under 1.1 too.
 - **Rest of 0.2:** turn on GitHub push protection. It's the real control for secrets, because CI scans only after a push is already public. Then decide whether CI should fail on tracked files under gitleaks' built-in allowlisted paths.
+- **At the next gitleaks upgrade:** add a canary self-test to the CI `gitleaks` job.
+  - Before the real scan, build a throwaway repo in `$RUNNER_TEMP` containing a token generated at runtime, a `gitleaks:allow` comment and a `.gitleaks.toml` allowlist.
+  - Fail the job unless the hardened command catches the token.
+  - This proves the hardening on the Linux binary CI actually downloads, which step 15 didn't test. It also catches an upgrade that changes how the flags behave.
+  - No token is ever committed.
 - **Phase 0.3:** add `.pre-commit-config.yaml` and `.python-version` to the owner-only list in `CLAUDE.md`, `lanes.yaml` and CODEOWNERS. This task already treats them as owner-only, but `CLAUDE.md` doesn't list them yet.
 
 ## Open questions
