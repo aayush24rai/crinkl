@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest
+
+  # Backs up the pre-commit image/PDF block, which `git commit --no-verify`
+  # skips. Plain shell with the rule defined here, so a PR can't relax it by
+  # editing repo files. Checks the final tree and every file added anywhere in
+  # the PR or push, so a file added then deleted is still caught.
+  # Keep the pattern in sync with .pre-commit-config.yaml.
+  data-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Block images and PDFs outside evals/data/synthetic/
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            range="origin/$BASE_REF..HEAD"
+          elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            range=HEAD
+          else
+            range="$BEFORE..HEAD"
+          fi
+          files=$( { git ls-files; git log --no-renames --diff-filter=A --name-only --format= "$range"; } | sort -u)
+          bad=$(grep -iE '\.(pdf|png|jpe?g|gif|webp|heic|heif|tiff?|bmp)$' <<<"$files" | grep -vE '^evals/data/synthetic/' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Images and PDFs may only be committed under evals/data/synthetic/ (ADR 0010). Found in this change:"
+            echo "$bad"
+            exit 1
+          fi
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum --check --strict
+          tar -xzf "${tarball}" gitleaks
+      # A PR must not be able to switch off its own scan. An explicit --config
+      # ignores any .gitleaks.toml in the repo, and --ignore-gitleaks-allow
+      # ignores inline allow comments. No flag stops gitleaks from honouring a
+      # .gitleaksignore at the scan root, so the job refuses to run if one exists.
+      - name: Scan full history, ignoring repo allowlists
+        run: |
+          if git ls-files | grep -qE '(^|/)\.gitleaksignore$'; then
+            echo "::error::.gitleaksignore is not allowed: gitleaks always honours it, so CI would skip those findings."
+            exit 1
+          fi
+          printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks.toml"
+          ./gitleaks git --redact --verbose --config "$RUNNER_TEMP/gitleaks.toml" --ignore-gitleaks-allow .
