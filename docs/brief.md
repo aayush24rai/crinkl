@@ -46,6 +46,8 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - An automated test proves one tenant cannot read or write another tenant's data.
 - Deliberate attempts to break agent scope are blocked, and the agent log records which guardrail stopped each one.
 - Search on a synthetic 10,000-receipt business stays within the latency budget (budget set in Phase 5.9).
+- First release: a non-technical person with no walkthrough can sign in, photograph a receipt on a phone, and find it in the archive on desktop. How this is tested is an open question.
+- No firm gets access, and no real client receipt is uploaded, until firm login with MFA, the tenant isolation test, encryption, the audit log, real hosting and the privacy page are all in place.
 
 ## Scope
 
@@ -60,11 +62,13 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - Archive: browse, search, single-file download, and a yearly audit pack containing original photos plus a CSV index.
 - Firm dashboard: client list, a workspace per client (upload, review queue, results, archive, export), and a firm-wide "needs attention" view.
 - Public AGPL-3.0 repo with CI, security scanning, and the agent workflow, starting with two parallel lanes.
-- A local demo slice before matching: phone photo → extraction (vendor, date, total) → searchable, organized archive, in a simple interface. Synthetic receipts and public receipt datasets only, with public datasets gated on the checks in Open questions. It doesn't replace the auth, MFA, RLS and encryption that client data requires.
+- A first release (early access) before matching: firm login with MFA, the client list, phone camera capture and bulk photo upload, extraction (vendor, date, total) with manual entry and field fixes, and the archive with search, download and the audit pack. Firm staff use it on their own with real client receipts, so tenant isolation, encryption, the audit log, real hosting and a privacy page come first. It is a mobile-friendly web app with camera capture in the browser. Statements and matching follow it (roadmap).
 
 ### Out (v0.1)
 
 - Client logins and client upload links.
+- Native mobile apps. Staff use the web app in their phone's browser.
+- Statements and matching in the first release. They come after it, still within v0.1.
 - Check, invoice-paid-later and refund matching (v0.2). Those bank lines are labeled with their payment type and reported as unmatched, not as missing receipts.
 - QuickBooks connection. A read-only connection is planned for v0.2.
 - Sending any client data to a third-party LLM.
@@ -121,7 +125,9 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 | Handwritten receipts go to manual entry; LLM path evaluated on synthetic data only, off for client data | Free servers can't run handwriting models; free-tier LLMs may train on inputs, which firms can't accept | ADR 0012 |
 | v0.1 output is CSV + audit pack; QuickBooks read-only in v0.2 | Production QuickBooks access needs Intuit's app review, a privacy policy, a EULA, and encrypted token storage | Roadmap |
 | Firm dashboard in v0.1 | Staff work across many clients; the firm-wide "needs attention" view is the core value | Roadmap |
-| Demo slice before matching: photo → extraction → searchable archive, run locally on synthetic and public receipt datasets only; auth, MFA, RLS and encryption still required before any client data | Shows the receipt path end to end early; matching stays the core of v0.1 and follows. Interface, pulled-forward steps, lanes and dataset licenses are open questions | Roadmap |
+| First release (early access) before matching: photo → extraction → archive on the real platform, with MFA, tenant isolation, encryption, the audit log, real hosting and a privacy page required before any firm access | The firm uses it with real client receipts, on its own and with no walkthrough, so it can't be a local demo; matching follows | Roadmap |
+| Mobile-friendly web app with phone camera capture in the browser, not a native app | Staff photograph receipts on phones and review on desktop; one codebase, no app store review | Roadmap |
+| Eval harness (eval lane) and extraction (library lane) built in parallel; extraction merges only after the harness exists | Keeps both lanes busy while every extraction change is still measured (CLAUDE.md rule 6) | Roadmap |
 
 ## Options explored and rejected
 
@@ -132,6 +138,8 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - **Keeping ADR 0004 as is** (opt-in, redacted text to a free-tier LLM): hard for a firm to justify under the Safeguards Rule. **No LLM at all:** loses the measured AI engineering work.
 - **QuickBooks in v0.1**, read-only or with write-back: production approval and token handling are too much for v0.1.
 - **Single-client workspace only, or a minimal upload page:** doesn't fit firm staff working across many clients.
+- **A local demo slice before matching** (synthetic data only, as a CLI with a generated archive page or a minimal local upload server): replaced by the first release, because the firm needs to use it on real receipts and demo code would be thrown away. The third option considered, starting the real dashboard, is what the first release does.
+- **A native mobile app:** app store review and a second codebase, while phone browsers can already capture photos.
 - **GitHub App for agent identity:** more secure through short-lived tokens, but more setup. Kept as a later upgrade.
 - **One lane at a time, or three or more lanes:** too slow, or too much coordination before the API phase.
 - **Greedy one-at-a-time matching:** an early receipt can claim a bank line that fits a later one better. **Hand-tuned weights:** not measurable.
@@ -153,9 +161,9 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 ## Open questions
 
 - **Reviewers:** a Crinkl-specific security reviewer, the official code-review plugin as a second opinion, and a planted-bug benchmark to compare them. Proposed, not confirmed.
-- **Staff roles:** a single staff role in v0.1 was assumed as the default but not confirmed.
-- **MFA method:** not yet chosen.
-- **Firm-wide views under RLS:** the API sets one `business_id` per request, but the "needs attention" view spans every client. Either loop over clients, or add a firm-level RLS setting. To decide in Phase 5.
+- **Staff roles:** a single staff role in v0.1 was assumed as the default but not confirmed. Needed before 5.2, which is now in the first release.
+- **MFA method:** not yet chosen. Needed before 5.2, which is now in the first release. Proposed as its own ADR.
+- **Firm-wide views under RLS:** the API sets one `business_id` per request, but the "needs attention" view spans every client. Either loop over clients, or add a firm-level RLS setting. The first release's client list (6.2) also spans every client, so this is needed before the api lane starts, and the 5.3 isolation test covers whichever mechanism is chosen.
 - **QuickBooks write-back in v0.3:** attaching receipts to matched transactions and creating cash expense entries. Proposed, not confirmed.
 - **Client upload links in a later version:** proposed, not confirmed.
 - **Bank PDF layouts:** which banks' statement layouts to support first (Phase 2.1).
@@ -163,21 +171,14 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - **Name redaction:** redacting personal names conflicts with vendors named after people ("Mike Chen Plumbing") and person-named ACH or Zelle payees. Needs eval cases.
 - **LLM for client data later:** which provider's terms a firm could accept.
 - **Search latency budget** for the 10,000-receipt test (Phase 5.9).
-- **Frontend stack:** shadcn/ui was proposed. Needs an ADR in Phase 6.
+- **Frontend stack:** shadcn/ui was proposed. Needs an ADR (6.0) before the web lane starts, which is now in the first release. It must handle phone camera capture in the browser and phone-sized screens.
 - **Tools from the cheat sheet:** feature-dev or Superpowers, Context7, Playwright, Postgres MCP Pro (local only), Trail of Bits skills, ccusage, MarkItDown. Proposed per phase, to be approved one at a time.
-- **Demo slice** (roadmap, before Phase 4). Proposed options, not decided:
-  - **Interface:**
-    - **A. CLI plus a static HTML archive page that the CLI generates.** Stays in the library lane with no server dependency and no lane change. A server inside `src/crinkl/` would break the pure-library rule, so the page is a generated file with in-page search. Whether archive storage and page generation belong in `src/crinkl/` (scoped to parsing, extraction and matching) is an owner architecture question that may need an ADR. Weakest "phone upload" story: photos are copied into a folder, then the CLI runs.
-    - **B. CLI plus a minimal local web server, so a phone can upload over the local network.** True phone upload. Needs a server dependency and either the api lane early (a note amending ADR 0010's rollout) or a separate demo lane (a change to ADR 0010's lanes table and the lanes file). It opens an unauthenticated upload endpoint on the local network, so it must stay limited to the demo's data sources. Its spec would need to set binding (a specific interface, never all interfaces on an untrusted network), a per-run random token in the upload URL, upload size and type limits, filename sanitization against path traversal, and running only while in use. Demo-only code with no database, thrown away when Phase 5 starts.
-    - **C. The start of the real dashboard.** The work carries into v0.1. Highest effort: needs the api and web lanes early (ADR 0010 amendment) and the Phase 6.0 frontend decision early. Any real tables and storage still need `business_id` and RLS, the firm membership check, and per-business encryption (ADRs 0002, 0008, 0005) from the first migration, whatever data they hold. That raises C's cost further.
-    - The "minimal upload page" rejected above stays rejected as the v0.1 product UI. A demo page under A or B doesn't change that.
-  - **Steps pulled forward:**
-    - Phase 3: 3.1–3.3 under every option. The retake part of 3.6 (failure routing) is optional. 3.5 (LLM path) calls a third-party API, which conflicts with the demo's "no data leaves the machine" done-when. Including it means changing that done-when, and it would still run only on synthetic receipts unless ADR 0012 gets a note.
-    - Phase 3 also needs OCR and imaging dependencies under every option. Each one needs owner approval.
-    - Phase 5: none for A. For B, a throwaway stand-in for the upload and browse/search behavior of 5.6 and 5.9, with no 5.1 schema. For C, real 5.1, 5.6 (upload, results) and 5.9 (browse, search) work.
-    - Phase 6: none for A or B. 6.0, 6.3 and 6.6 for C.
-  - **Lane activation:** none for A. For B or C, the api and/or web lane is activated in the lanes file (owner-only), with an ADR 0010 note.
-  - **Public receipt datasets (CORD, SROIE):** check each dataset's license, including whether use and redistribution are allowed alongside a public AGPL-3.0 repo, before using it in evals or the demo. Using it in evals also changes roadmap 1.1 (own + synthetic only), an eval-lane change that needs owner approval. If allowed, download at run time to a location outside the repo or a gitignored path, and never commit the files. The pre-commit data-file block blocks them everywhere except `evals/data/synthetic/`, which is exactly where they might land, so the download location must not be there. They are real, published receipts, so decide whether CLAUDE.md rule 5 needs a clarifying note. Running them through the LLM path needs a note on ADR 0012, which names only synthetic and own receipts.
+- **Hosting provider** for the API (with its job worker) and the web app, on free tiers. Neon and R2 are already chosen (ADRs 0001, 0005). Proposed as an ADR comparing candidates on data and privacy terms, fit with the Safeguards Rule, cold starts, memory and CPU for OCR, monthly limits, region, and support for a staging environment plus a protected production environment (7.1, 7.2). Needed before 5.1 deploys to staging.
+- **Usability test for the first release:** how "a non-technical person with no walkthrough" gets tested before firm access. To decide: who the testers are (not the developer), the tasks (sign in with MFA, photograph a receipt on a phone, find it on desktop), the phones and browsers (at least iOS Safari and Android Chrome), what counts as a pass, and whether it runs on staging with synthetic receipts.
+- **Lane activation** for the api and web lanes, an owner-only change to the lanes file, made later with a note on ADR 0010. Proposed, not decided:
+  - **Proposed:** activate the api lane once 1.0 is merged and the MFA method, staff roles, hosting provider and firm-wide view approach are chosen. Activate the web lane once 6.0 is accepted and 5.2 is merged. Fastest path to the first release, but up to four lanes at once while eval and library are still running, which uses plan capacity fastest (ADR 0010 says to revisit the lane count when the API phase starts).
+  - **Alternative:** activate the api lane only after extraction (3.1–3.3, 3.6) merges, and the web lane after 5.2, so at most three lanes run at once. Cheaper on plan capacity, slower to the first release.
+- **Public receipt datasets (CORD, SROIE)** in evals (eval lane): not used until (a) each dataset's license is checked, including use alongside a public AGPL-3.0 repo, (b) the owner decides whether CLAUDE.md rule 5 needs a note, since they are real published receipts, and (c) ADR 0012 gets a note if they go through the LLM path. Adding them changes roadmap 1.1 (own + synthetic only), which needs owner approval. Downloads go outside the repo or to a gitignored path, never `evals/data/synthetic/`, and are never committed. Not needed for the first release.
 
 ## Risks
 
@@ -185,7 +186,12 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - **Handwriting volume:** if many receipts are handwritten, manual entry becomes the bottleneck. The eval set should measure the share.
 - **Scope:** v0.1 covers card and cash only, so check-heavy clients see their checks as unmatched until v0.2. Mitigated by per-type eval gates and the revisit trigger in ADR 0014.
 - **Phone-photo quality:** faded thermal paper and phone photos may lower OCR accuracy. The eval set measures it.
-- **Demo slice:** it could be mistaken for client-ready, or grow into throwaway work that delays matching. Mitigated by running locally on synthetic and public datasets only, by a narrow "done when", and by preferring options that reuse real roadmap steps (D.2).
+- **Real client data in an early release:** a security mistake exposes real client records. Mitigated by requiring MFA, the tenant isolation test, encryption and the audit log before any firm access, by the security audit (7.4) last, and by keeping staging on synthetic data only.
+- **Usability:** non-technical staff use the first release with no walkthrough. If they can't find their way, they stop using it. Mitigated by a usability test before access (open question).
+- **Phone browsers:** camera capture differs between iOS Safari and Android Chrome, and full-size photos are large to upload on mobile networks. Covered by end-to-end tests on a phone-sized viewport (6.8) and the usability test on real phones.
+- **Photo metadata:** phone photos can carry EXIF data, including location. Whether to strip it before storage is to decide in 5.5 and 6.3.
+- **Matching delayed:** the first release pulls most of Phases 5–7 ahead of matching, the core of v0.1 and the portfolio. Mitigated by pulling in only what the release needs and running Phase 2 in parallel once extraction merges.
+- **Free-tier hosting with real data:** cold starts, memory limits and provider terms must still fit the Safeguards Rule. Part of the hosting open question.
 - **Agents gaming the evals:** an agent that can edit both code and its tests may weaken the tests. Mitigated by separating the eval and library lanes.
 - **Third-party tools:** plugins, MCP servers, and hooks run with your permissions and can carry prompt injection.
 - **Public repo:** a committed secret is permanent in git history. A personal email in commit history is exposed.
