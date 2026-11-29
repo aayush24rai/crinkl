@@ -98,6 +98,8 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - MFA for all firm staff. Audit log of data access.
 - No real user data in tests, fixtures, logs, or evals.
 - No client data sent to any third-party LLM in v0.1.
+- No client data sent to any other outside service either (hosted OCR or vision APIs, error tracking, analytics), except the approved hosting, database and storage providers. A note on ADR 0012 is proposed to say this, since the ADR names only LLMs.
+- Staging and production are fully separate: their own database project (never a branch or restore of production), their own storage bucket, their own master key, and their own secrets. Staging holds synthetic data only.
 
 ### Engineering
 
@@ -174,7 +176,7 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - **Frontend stack:** shadcn/ui was proposed. Needs an ADR (6.0) before the web lane starts, which is now in the first release. It must handle phone camera capture in the browser and phone-sized screens.
 - **Tools from the cheat sheet:** feature-dev or Superpowers, Context7, Playwright, Postgres MCP Pro (local only), Trail of Bits skills, ccusage, MarkItDown. Proposed per phase, to be approved one at a time.
 - **Hosting provider** for the API (with its job worker) and the web app, on free tiers. Neon and R2 are already chosen (ADRs 0001, 0005). Proposed as an ADR comparing candidates on data and privacy terms, fit with the Safeguards Rule, cold starts, memory and CPU for OCR, monthly limits, region, and support for a staging environment plus a protected production environment (7.1, 7.2). Needed before 5.1 deploys to staging.
-- **Usability test for the first release:** how "a non-technical person with no walkthrough" gets tested before firm access. To decide: who the testers are (not the developer), the tasks (sign in with MFA, photograph a receipt on a phone, find it on desktop), the phones and browsers (at least iOS Safari and Android Chrome), what counts as a pass, and whether it runs on staging with synthetic receipts.
+- **Usability test for the first release:** how "a non-technical person with no walkthrough" gets tested before firm access. To decide: who the testers are (not the developer), the tasks (sign in with MFA, photograph a receipt on a phone, find it on desktop), the phones and browsers (at least iOS Safari and Android Chrome), and what counts as a pass. Decided: it runs on staging with synthetic or printed sample receipts only, and testers never photograph their own documents.
 - **Lane activation** for the api and web lanes, an owner-only change to the lanes file, made later with a note on ADR 0010. Proposed, not decided:
   - **Proposed:** activate the api lane once 1.0 is merged and the MFA method, staff roles, hosting provider and firm-wide view approach are chosen. Activate the web lane once 6.0 is accepted and 5.2 is merged. Fastest path to the first release, but up to four lanes at once while eval and library are still running, which uses plan capacity fastest (ADR 0010 says to revisit the lane count when the API phase starts).
   - **Alternative:** activate the api lane only after extraction (3.1–3.3, 3.6) merges, and the web lane after 5.2, so at most three lanes run at once. Cheaper on plan capacity, slower to the first release.
@@ -186,7 +188,7 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - **Handwriting volume:** if many receipts are handwritten, manual entry becomes the bottleneck. The eval set should measure the share.
 - **Scope:** v0.1 covers card and cash only, so check-heavy clients see their checks as unmatched until v0.2. Mitigated by per-type eval gates and the revisit trigger in ADR 0014.
 - **Phone-photo quality:** faded thermal paper and phone photos may lower OCR accuracy. The eval set measures it.
-- **Real client data in an early release:** a security mistake exposes real client records. Mitigated by requiring MFA, the tenant isolation test, encryption and the audit log before any firm access, by the security audit (7.4) last, and by keeping staging on synthetic data only.
+- **Real client data in an early release:** a security mistake exposes real client records. Mitigated by requiring MFA, the tenant isolation test, encryption and the audit log before any firm access, by the security audit (7.4) last, by keeping staging fully separate from production and on synthetic data only, and by sending client data to no outside service beyond the approved hosting, database and storage providers.
 - **Usability:** non-technical staff use the first release with no walkthrough. If they can't find their way, they stop using it. Mitigated by a usability test before access (open question).
 - **Phone browsers:** camera capture differs between iOS Safari and Android Chrome, and full-size photos are large to upload on mobile networks. Covered by end-to-end tests on a phone-sized viewport (6.8) and the usability test on real phones.
 - **Photo metadata:** phone photos can carry EXIF data, including location. Whether to strip it before storage is to decide in 5.5 and 6.3.

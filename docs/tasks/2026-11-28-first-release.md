@@ -26,6 +26,7 @@ Done means: the roadmap's "Demo slice" section is gone and a "First release (ear
 - Include manual entry and fixing of extracted receipt fields (receipt half of 5.6 and 6.4, no bank-line side).
 - Include all of 5.8 (quotas, account and data deletion) and 5.9 (archive API, audit pack, 10,000-receipt latency test).
 - Keep CORD/SROIE as a short eval-lane open question.
+- After the security review, add three items to the brief: no client data to any outside service beyond the approved hosting, database and storage providers (ADR 0012 note proposed); staging fully separate from production (own database project, bucket, master key, secrets; synthetic data only); the usability test runs on staging with synthetic or printed receipts only. The other security follow-ups stay in the PR body for the MFA ADR and the upload step's spec.
 
 ### Roadmap change
 Replace the Demo slice section with `### First release (early access; owner decision 2026-11-28)`, same position (after Phase 1, before Phase 2). Content:
@@ -88,6 +89,7 @@ Elsewhere in the roadmap:
 - [ ] Brief success criteria and open questions: `grep -n 'no walkthrough' docs/brief.md` hits under Goals and success criteria; the Open questions section contains frontend stack with "before the web lane starts", hosting provider, usability test, lane activation (with "the lanes file" and "owner-only"), and CORD/SROIE (inspect with `sed -n '/^## Open questions/,/^## Risks/p' docs/brief.md`).
 - [ ] Nothing decided that the owner hasn't: `git diff origin/main...HEAD -- docs/brief.md docs/roadmap.md | grep '^+' | grep -E '\b(Render|Fly\.io|Vercel|Netlify|Railway|Koyeb|Heroku|Cloudflare Pages)\b'` prints nothing; no Decisions row picks a frontend stack, MFA method, or lane timing (read the diff).
 - [ ] Edge case, lanes file name: `git diff origin/main...HEAD -- docs/brief.md docs/roadmap.md | grep '^+' | grep -E 'lanes\.(toml|yaml)'` prints nothing.
+- [ ] Security additions: `grep -nE 'any other outside service|own master key|testers never photograph' docs/brief.md` finds all three, the first two under Data and security.
 - [ ] No ADR written: `git diff --name-only origin/main...HEAD -- docs/decisions` is empty.
 - [ ] `uv run pre-commit run --all-files` passes.
 - [ ] The reviewer and security-reviewer subagents report no blocking findings on the diff.
