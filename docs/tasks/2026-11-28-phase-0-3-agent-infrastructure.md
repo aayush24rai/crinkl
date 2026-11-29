@@ -392,6 +392,7 @@ Run in order and record evidence for each step. Steps 9–20 need the bot and ru
   - Step 11g still checks that `/mcp` shows no servers and no connectors.
 - **Scratch launcher test:** `test-launcher.sh` in the session scratchpad. The owner runs it, because it needs `git -c`, `git config` and pushes to a scratch `main`, which the project deny rules block for Claude.
   - It covers 11 cases (A–K): fresh start, clean reuse, the confirmed bypasses, a planted push URL or `pushRemote`, a repointed hook, a planted `CLAUDE.md` above the worktree, and a lane-only change that must not block.
+  - **Result (owner, 2026-11-29):** all 11 cases (A–K) PASS. The owner ran it outside Claude against `9015a4f`'s `tools/lane-session.sh` and `tools/lanes.py`.
 
 ### Follow-ups
 - **Before Phase 5:** isolate lane sessions from the owner's credentials. Either use a separate macOS user (Q1 option c), or use Claude Code's built-in sandbox if it can be shown to block the Keychain, `~/.config/gh` and the git credential helper. Needs its own `/task` spec, with a red-team row proving that `unset GH_TOKEN; gh auth status` can't reach the owner account.
