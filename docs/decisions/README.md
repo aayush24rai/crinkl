@@ -18,6 +18,7 @@ Dated notes may be appended to an accepted record under a `## Notes` heading to 
 | [0010](0010-agent-development-workflow.md) | Agent development workflow: lanes, bot identity, human-only merges | Accepted |
 | [0011](0011-matching-engine.md) | Matching engine: record linkage with global assignment | Accepted |
 | [0012](0012-extraction-data-policy.md) | Extraction: manual entry for handwriting, LLM evaluated on synthetic data only | Accepted |
+| [0014](0014-v0-1-card-and-cash.md) | v0.1 matches card and cash only; checks, invoices and refunds in v0.2 | Accepted |
 
 ## Template
 
