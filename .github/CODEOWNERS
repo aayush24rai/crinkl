@@ -1,0 +1,25 @@
+# Owner-only paths (ADR 0010, Layer 2). Must match owner_only in lanes.toml
+# exactly, one line per glob; tools/test_lanes.py enforces this.
+# CODEOWNERS uses gitignore rules: a name without a slash matches in any folder,
+# and matching is case-sensitive. The CI lane-scope check ignores case.
+
+.github/** @aayush24rai
+**/.claude/** @aayush24rai
+**/.mcp.json @aayush24rai
+**/CLAUDE.md @aayush24rai
+**/CLAUDE.local.md @aayush24rai
+lanes.toml @aayush24rai
+tools/** @aayush24rai
+docs/decisions/** @aayush24rai
+docs/agent-log.md @aayush24rai
+**/pyproject.toml @aayush24rai
+uv.lock @aayush24rai
+**/uv.toml @aayush24rai
+**/ruff.toml @aayush24rai
+**/.ruff.toml @aayush24rai
+.pre-commit-config.yaml @aayush24rai
+.python-version @aayush24rai
+.gitleaks.toml @aayush24rai
+**/.gitleaksignore @aayush24rai
+**/.gitignore @aayush24rai
+**/.gitattributes @aayush24rai
