@@ -52,11 +52,12 @@ uv run pre-commit run --all-files    # every pre-commit hook on every file
 
 ## Agent lanes (ADR 0010)
 
-- Work happens in lanes, each in its own git worktree: **library** (`src/crinkl/`), **eval** (`evals/`), **api** (`api/`, from Phase 5), **web** (`web/`, from Phase 6). Reviewers are read-only.
-- Stay inside your lane. Owner-only paths: `.github/`, `.claude/`, `CLAUDE.md`, `lanes.yaml`, `docs/decisions/`, dependency files. Change one only when a task spec the owner approved names that exact file. Otherwise, propose the change instead of making it. Every change to these paths goes through a PR the owner reviews.
-- The lane guard hook and the CI scope check enforce this (from Phase 0.3). If one blocks you, stop and say what you needed, rather than working around it.
+- Work happens in lanes, each in its own git worktree: **library** (`src/crinkl/`), **eval** (`evals/`), **api** (`api/`, from Phase 5), **web** (`web/`, from Phase 6). Reviewers are read-only. `lanes.toml` defines every lane and the owner-only paths.
+- Lane sessions start with `tools/lane-session.sh <lane> <slug>`, which creates `.claude/worktrees/<lane>-<slug>` on branch `<lane>/<slug>`, sets `CRINKL_LANE`, and pushes as `crinkl-bot`. In a lane session, read your lane's file first: `src/crinkl/CLAUDE.md` or `evals/CLAUDE.md`.
+- Stay inside your lane. Owner-only paths (`lanes.toml` has the full list): `.github/`, `lanes.toml`, `tools/` (including the lane guard's tests), `docs/decisions/`, `docs/agent-log.md`, `.pre-commit-config.yaml`, `.python-version`, `.gitleaks.toml`, `uv.lock`; and, in any folder, `.claude/`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`, `pyproject.toml`, `uv.toml`, `ruff.toml`, `.ruff.toml`, `.gitignore`, `.gitattributes` and `.gitleaksignore`. Change one only when a task spec the owner approved names that exact file. Otherwise, propose the change instead of making it. Every change to these paths goes through a PR the owner reviews.
+- The lane guard hook (`.claude/settings.json`) enforces this in every session. The CI `lane-scope` check, which is still being added in Phase 0.3, will be the authoritative one. The hook only sees file-edit tools, and permission rules on Bash commands are speed bumps, not boundaries. If any of them blocks you, stop and say what you needed, rather than working around it.
 - Agents never merge. The owner merges every PR.
 
 ## Current phase
 
-Phase 0.2 — Tooling and public-repo hygiene. See `docs/roadmap.md`. Python tooling, pre-commit, CI, and the PR template are in place; repo security settings (Dependabot, dependency review, CodeQL) and branch protection remain.
+Phase 0.3 — Agent infrastructure. See `docs/roadmap.md` and `docs/tasks/2026-11-28-phase-0-3-agent-infrastructure.md`. Lanes, the lane guard hook and the lane launcher are in place. CODEOWNERS, the CI lane scope check, the Crinkl security reviewer and the agent log remain. From Phase 0.2, Dependabot, dependency review and CodeQL also remain.

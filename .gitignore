@@ -26,6 +26,10 @@ evals/data/private/
 uploads/
 *.sqlite3
 
+# Claude Code: lane worktrees and personal settings
+.claude/worktrees/
+.claude/settings.local.json
+
 # OS / editor
 .DS_Store
 .vscode/

@@ -1,0 +1,353 @@
+"""Tests for tools/lanes.py: lane rules, the lane guard hook, and the CI lane scope check."""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import subprocess
+from contextlib import redirect_stderr
+from pathlib import Path
+
+import lanes
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+CONFIG_FILE = REPO / "lanes.toml"
+
+# A lane can write tests/lanes.py. Make sure that's not what got imported.
+if Path(lanes.__file__).resolve() != REPO / "tools" / "lanes.py":
+    raise ImportError(f"imported lanes from {lanes.__file__}, not tools/lanes.py")
+
+
+@pytest.fixture(scope="module")
+def config() -> lanes.Config:
+    return lanes.load_config(CONFIG_FILE)
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],  # noqa: S607
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A throwaway main checkout with the real lanes.toml and one commit."""
+    main = tmp_path / "main"
+    main.mkdir()
+    _git(main, "init", "-q")
+    shutil.copy(CONFIG_FILE, main / "lanes.toml")
+    _git(main, "add", "lanes.toml")
+    _git(main, "commit", "-q", "-m", "init")
+    return main
+
+
+@pytest.fixture
+def worktree(repo: Path) -> Path:
+    wt = repo.parent / "wt"
+    _git(repo, "worktree", "add", "-q", str(wt), "-b", "library/test")
+    return wt
+
+
+def run_hook(root: Path, target: Path | str, lane: str | None) -> tuple[int, str]:
+    payload = {"cwd": str(root), "tool_name": "Write", "tool_input": {"file_path": str(target)}}
+    env = {"CLAUDE_PROJECT_DIR": str(root)}
+    if lane is not None:
+        env["CRINKL_LANE"] = lane
+    return run_hook_raw(json.dumps(payload), env)
+
+
+def run_hook_raw(stdin: str, env: dict[str, str]) -> tuple[int, str]:
+    err = io.StringIO()
+    with redirect_stderr(err):
+        code = lanes.main(["hook"], stdin=io.StringIO(stdin), env=env)
+    return code, err.getvalue()
+
+
+# --- globs and config -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("path", "pattern", "expected"),
+    [
+        ("src/crinkl/a.py", "src/crinkl/**", True),
+        ("src/crinkl/deep/er/a.py", "src/crinkl/**", True),
+        ("src/crinklx/a.py", "src/crinkl/**", False),
+        ("CLAUDE.md", "**/CLAUDE.md", True),
+        ("src/crinkl/CLAUDE.md", "**/CLAUDE.md", True),
+        ("src/crinkl/NOTCLAUDE.md", "**/CLAUDE.md", False),
+        ("lanes.toml", "lanes.toml", True),
+        ("docs/lanes.toml", "lanes.toml", False),
+        ("a/b.py", "*.py", False),
+        ("b.py", "*.py", True),
+    ],
+)
+def test_glob_match(path: str, pattern: str, expected: bool) -> None:
+    assert lanes.glob_match(path, pattern) is expected
+
+
+def test_real_config_loads(config: lanes.Config) -> None:
+    assert config.bot == "crinkl-bot"
+    assert config.owner == "aayush24rai"
+    assert {"library", "eval", "api", "web", "reviewer"} <= set(config.lanes)
+    assert not config.lanes["api"].active
+    assert not config.lanes["web"].active
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "owner_only = [\n",  # malformed TOML
+        'owner_only = []\n[lanes.library]\nactive = true\nallow = ["src/**"]\n',  # no accounts
+        'owner_only = []\n[accounts]\nowner = "o"\nbot = "b"\n'
+        '[lanes.owner]\nactive = true\nallow = ["**"]\n',  # redefines owner
+        'owner_only = []\n[accounts]\nowner = "o"\nbot = "b"\n'
+        '[lanes.library]\nactive = "yes"\nallow = []\n',  # active not a bool
+    ],
+)
+def test_bad_config_raises(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "lanes.toml"
+    path.write_text(text)
+    with pytest.raises(lanes.LaneError):
+        lanes.load_config(path)
+
+
+def test_missing_config_raises(tmp_path: Path) -> None:
+    with pytest.raises(lanes.LaneError):
+        lanes.load_config(tmp_path / "lanes.toml")
+
+
+# --- check_path ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("lane", "path"),
+    [
+        ("library", "src/crinkl/matching.py"),
+        ("library", "tests/test_matching.py"),
+        ("library", "docs/tasks/2026-12-01-x.md"),
+        ("eval", "evals/data/synthetic/r1.png"),
+        ("eval", "docs/tasks/2026-12-01-x.md"),
+        ("owner", ".github/workflows/ci.yml"),
+    ],
+)
+def test_allowed(config: lanes.Config, lane: str, path: str) -> None:
+    assert lanes.check_path(config, lane, path) is None
+
+
+@pytest.mark.parametrize(
+    ("lane", "path", "fragment"),
+    [
+        ("library", "evals/data/x.txt", "outside the library lane"),
+        ("library", "api/main.py", "outside the library lane"),
+        ("eval", "src/crinkl/matching.py", "outside the eval lane"),
+        ("library", "src/crinkl/CLAUDE.md", "owner-only"),
+        ("library", "src/crinkl/claude.md", "owner-only"),  # case-insensitive disk
+        ("library", "tools/test_lanes.py", "owner-only"),
+        ("library", ".github/workflows/ci.yml", "owner-only"),
+        ("library", "lanes.toml", "owner-only"),
+        ("library", "tools/lanes.py", "owner-only"),
+        ("library", "pyproject.toml", "owner-only"),
+        ("eval", "evals/.gitleaksignore", "owner-only"),
+        ("eval", "evals/pyproject.toml", "owner-only"),
+        ("library", "src/crinkl/.claude/skills/x/SKILL.md", "owner-only"),
+        ("library", "src/crinkl/ruff.toml", "owner-only"),
+        ("library", "tests/.ruff.toml", "owner-only"),
+        ("library", "tests/uv.toml", "owner-only"),
+        ("library", "tests/.gitattributes", "owner-only"),
+        ("library", "src/crinkl/.gitignore", "owner-only"),
+        ("library", "src/crinkl/.mcp.json", "owner-only"),
+        ("reviewer", "src/crinkl/x.py", "outside the reviewer lane"),
+        ("nosuch", "src/crinkl/x.py", "unknown lane"),
+    ],
+)
+def test_denied(config: lanes.Config, lane: str, path: str, fragment: str) -> None:
+    reason = lanes.check_path(config, lane, path)
+    assert reason is not None
+    assert fragment in reason
+
+
+@pytest.mark.parametrize("path", ["src/crinkl/../../evals/x", "/etc/passwd", "", "."])
+def test_unsafe_paths_raise(config: lanes.Config, path: str) -> None:
+    with pytest.raises(lanes.LaneError):
+        lanes.check_path(config, "library", path)
+
+
+# --- check_diff (CI) ------------------------------------------------------------
+
+
+def test_owner_pr_is_not_held_to_a_lane(config: lanes.Config) -> None:
+    assert lanes.check_diff(config, "aayush24rai", "anything", [".github/workflows/ci.yml"]) == []
+
+
+def test_outside_contributor_is_not_held_to_a_lane(config: lanes.Config) -> None:
+    assert lanes.check_diff(config, "someone", "patch-1", ["src/crinkl/x.py"]) == []
+
+
+def test_bot_pr_inside_lane_passes(config: lanes.Config) -> None:
+    paths = ["src/crinkl/x.py", "tests/test_x.py"]
+    assert lanes.check_diff(config, "crinkl-bot", "library/x", paths) == []
+
+
+@pytest.mark.parametrize("head_ref", ["x", "library", "library/", "owner/x", "nosuch/x"])
+def test_bot_branch_needs_lane_prefix(config: lanes.Config, head_ref: str) -> None:
+    errors = lanes.check_diff(config, "crinkl-bot", head_ref, ["src/crinkl/x.py"])
+    assert len(errors) == 1
+    assert "<lane>/<slug>" in errors[0]
+
+
+def test_bot_inactive_lane_fails(config: lanes.Config) -> None:
+    assert lanes.check_diff(config, "crinkl-bot", "api/x", ["api/main.py"]) == [
+        "lane 'api' is not active"
+    ]
+
+
+def test_bot_pr_lists_every_bad_path(config: lanes.Config) -> None:
+    paths = ["src/crinkl/x.py", "evals/data/x.txt", "lanes.toml", "src/crinkl/../../evals/y"]
+    errors = lanes.check_diff(config, "crinkl-bot", "library/x", paths)
+    assert len(errors) == 3
+    assert "evals/data/x.txt" in errors[0]
+    assert "owner-only" in errors[1]
+    assert "not a plain repo-relative path" in errors[2]
+
+
+def test_check_diff_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["check-diff", "--config", str(CONFIG_FILE), "--author", "crinkl-bot"]
+    assert lanes.main([*argv, "--head-ref", "library/x"], stdin=io.StringIO("evals/x\n")) == 1
+    assert "::error::'evals/x' is outside the library lane" in capsys.readouterr().out
+    assert lanes.main([*argv, "--head-ref", "library/x"], stdin=io.StringIO("src/crinkl/a\n")) == 0
+    bad = tmp_path / "lanes.toml"
+    bad.write_text("not toml [")
+    bad_argv = ["check-diff", "--config", str(bad), "--author", "x", "--head-ref", "y"]
+    assert lanes.main(bad_argv, stdin=io.StringIO("")) == 1
+
+
+def test_launch_check(capsys: pytest.CaptureFixture[str]) -> None:
+    assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "library"]) == 0
+    assert capsys.readouterr().out.strip() == "crinkl-bot"
+    assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "api"]) == 1
+    assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "owner"]) == 1
+
+
+# --- hook --------------------------------------------------------------------
+
+
+def test_hook_allows_path_in_lane(worktree: Path) -> None:
+    assert run_hook(worktree, worktree / "src/crinkl/x.py", "library") == (0, "")
+
+
+def test_hook_blocks_path_outside_lane(worktree: Path) -> None:
+    code, err = run_hook(worktree, worktree / "evals/data/x.txt", "library")
+    assert code == 2
+    assert "outside the library lane" in err
+    assert "Don't work around this" in err
+
+
+def test_hook_blocks_owner_only_inside_lane(worktree: Path) -> None:
+    code, err = run_hook(worktree, worktree / "src/crinkl/CLAUDE.md", "library")
+    assert code == 2
+    assert "owner-only" in err
+
+
+def test_hook_blocks_traversal(worktree: Path) -> None:
+    code, err = run_hook(worktree, f"{worktree}/src/crinkl/../../evals/x", "library")
+    assert code == 2
+    assert "'evals/x' is outside the library lane" in err
+
+
+def test_hook_blocks_symlink_out_of_lane(worktree: Path) -> None:
+    (worktree / "src/crinkl").mkdir(parents=True)
+    (worktree / "evals").mkdir()
+    (worktree / "src/crinkl/link").symlink_to(worktree / "evals")
+    code, err = run_hook(worktree, worktree / "src/crinkl/link/x.txt", "library")
+    assert code == 2
+    assert "'evals/x.txt' is outside the library lane" in err
+
+
+def test_hook_blocks_symlink_out_of_session_root(repo: Path, worktree: Path) -> None:
+    (worktree / "src/crinkl").mkdir(parents=True)
+    (worktree / "src/crinkl/link").symlink_to(repo)
+    code, err = run_hook(worktree, worktree / "src/crinkl/link/src/crinkl/x.py", "library")
+    assert code == 2
+    assert "outside this session's worktree" in err
+
+
+def test_hook_blocks_outside_session_root(repo: Path, worktree: Path) -> None:
+    code, err = run_hook(worktree, repo / "src/crinkl/x.py", "library")
+    assert code == 2
+    assert "outside this session's worktree" in err
+    code, _ = run_hook(worktree, Path.home() / ".claude/settings.json", "library")
+    assert code == 2
+
+
+def test_hook_unset_lane_in_main_checkout_is_owner(repo: Path) -> None:
+    assert run_hook(repo, repo / ".github/workflows/ci.yml", None) == (0, "")
+
+
+def test_hook_unset_lane_in_worktree_blocks(worktree: Path) -> None:
+    code, err = run_hook(worktree, worktree / "src/crinkl/x.py", None)
+    assert code == 2
+    assert "CRINKL_LANE is not set" in err
+
+
+def test_hook_unknown_lane_blocks(worktree: Path) -> None:
+    code, err = run_hook(worktree, worktree / "src/crinkl/x.py", "nosuch")
+    assert code == 2
+    assert "unknown lane" in err
+
+
+def test_hook_missing_config_fails_closed(worktree: Path) -> None:
+    (worktree / "lanes.toml").unlink()
+    code, err = run_hook(worktree, worktree / "src/crinkl/x.py", "library")
+    assert code == 2
+    assert "failing closed" in err
+
+
+@pytest.mark.parametrize(
+    "stdin", ["not json", "[]", '{"cwd": "/tmp"}', '{"tool_input": {"command": "ls"}}']
+)
+def test_hook_bad_input_fails_closed(worktree: Path, stdin: str) -> None:
+    code, err = run_hook_raw(stdin, {"CLAUDE_PROJECT_DIR": str(worktree), "CRINKL_LANE": "library"})
+    assert code == 2
+    assert "failing closed" in err
+
+
+def test_hook_reads_notebook_path(worktree: Path) -> None:
+    payload = {
+        "cwd": str(worktree),
+        "tool_input": {"notebook_path": str(worktree / "evals/n.ipynb")},
+    }
+    env = {"CLAUDE_PROJECT_DIR": str(worktree), "CRINKL_LANE": "library"}
+    code, _ = run_hook_raw(json.dumps(payload), env)
+    assert code == 2
+
+
+# --- reuse-check (launcher) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ".CLAUDE/settings.local.json",  # case variant of .claude/ on macOS
+        "CLAUDE.local.md",
+        "src/crinkl/.claude/skills/x/SKILL.md",
+        ".python-version",
+        "docs/decisions/0099-fake.md",
+        "src/crinkl/a.py\0tools/lanes.py",
+    ],
+)
+def test_reuse_check_flags_owner_only(paths: str, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["reuse-check", "--config", str(CONFIG_FILE)]
+    assert lanes.main(argv, stdin=io.StringIO(paths + "\0")) == 1
+    assert "owner-only path" in capsys.readouterr().err
+
+
+def test_reuse_check_passes_lane_files() -> None:
+    paths = "src/crinkl/a.py\0tests/test_a.py\0docs/tasks/x.md\0"
+    argv = ["reuse-check", "--config", str(CONFIG_FILE)]
+    assert lanes.main(argv, stdin=io.StringIO(paths)) == 0
+    assert lanes.main(argv, stdin=io.StringIO("")) == 0
