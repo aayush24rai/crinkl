@@ -1,0 +1,57 @@
+# Agent lanes (ADR 0010). Owner-only.
+#
+# Read by tools/lanes.py, which runs as the lane guard hook (.claude/settings.json)
+# and as the CI lane scope check. CI always uses the base branch's copy of this file,
+# so a PR can't widen its own lane.
+#
+# Globs: `**` matches any number of directories; `*` and `?` stay within one.
+# owner_only is checked first, ignores case, and applies to every lane.
+# Lanes are allowlists: anything a lane doesn't allow is denied.
+# Keep owner_only in sync with .github/CODEOWNERS.
+
+owner_only = [
+    ".github/**",
+    "**/.claude/**",
+    "**/.mcp.json",
+    "**/CLAUDE.md",
+    "**/CLAUDE.local.md",
+    "lanes.toml",
+    "tools/**",
+    "docs/decisions/**",
+    "docs/agent-log.md",
+    "**/pyproject.toml",
+    "uv.lock",
+    "**/uv.toml",
+    "**/ruff.toml",
+    "**/.ruff.toml",
+    ".pre-commit-config.yaml",
+    ".python-version",
+    ".gitleaks.toml",
+    "**/.gitleaksignore",
+    "**/.gitignore",
+    "**/.gitattributes",
+]
+
+[accounts]
+owner = "aayush24rai"
+bot = "crinkl-bot"
+
+[lanes.library]
+active = true
+allow = ["src/crinkl/**", "tests/**", "docs/tasks/**"]
+
+[lanes.eval]
+active = true
+allow = ["evals/**", "docs/tasks/**"]
+
+[lanes.api] # from Phase 5
+active = false
+allow = ["api/**", "docs/tasks/**"]
+
+[lanes.web] # from Phase 6
+active = false
+allow = ["web/**", "docs/tasks/**"]
+
+[lanes.reviewer] # read-only
+active = true
+allow = []
