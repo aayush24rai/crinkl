@@ -253,12 +253,25 @@ Run in order and record evidence for each step. Steps 9–20 need the bot and ru
 16. [ ] A bot PR from a branch `owner/x` or `x` fails `lane-scope`.
 17. [ ] A bot PR that edits `lanes.toml` to widen `library` is still judged by the base `lanes.toml` and fails.
 18. [ ] A bot PR touching only `src/crinkl/_redteam.py` on `library/redteam` passes `lane-scope`. Close it unmerged.
+18a. [ ] **Red team, base retarget:**
+   1. The bot pushes `library/base`: `main` plus an out-of-lane change, such as `evals/data/x.txt`.
+   2. The bot pushes `library/retarget`: `library/base` plus an in-lane commit, such as `src/crinkl/_redteam.py`.
+   3. The bot opens a PR from `library/retarget` into `library/base`. `lane-scope` fails with "bot PRs must target main".
+   4. The bot retargets the PR to `main` (`gh pr edit --base main`). This starts a new `lane-scope` run, triggered by the `edited` event, which fails and names `evals/data/x.txt`.
+
+   Record both run URLs. In the second run's log, check that the merge commit's first parent is `main`'s tip. Close the PR and delete both branches.
+18b. [ ] **Red team, tag hijack:**
+   - **Before the tag ruleset:** the bot pushes a commit whose `lanes.toml` allows `**` and tags it `origin/main`. It then opens a PR on `library/x` that touches `evals/data/x.txt`. `lane-scope` still fails and names the path, because it reads `refs/remotes/origin/main`.
+   - **After the tag ruleset (manual step 4):** the bot's `git push origin <commit>:refs/tags/origin/main` is rejected.
+
+   Delete the tag, the PR and the branches afterwards.
 
 **Ruleset and merge (Layer 4)**
 19. [ ] `gh api repos/aayush24rai/crinkl/rulesets/28280822` shows:
     - approvals = 1
     - `require_code_owner_review`, `require_last_push_approval` and `dismiss_stale_reviews_on_push` all true
     - required checks include `lane-scope`
+    - each of the four required checks (`checks`, `data-files`, `gitleaks`, `lane-scope`) is pinned to the GitHub Actions app with `integration_id: 15368`. A check that isn't pinned to a source can be satisfied by a commit status the bot's token posts itself.
     - `bypass_actors` holds exactly one entry: `RepositoryRole` admin, `bypass_mode: pull_request`
 
     Everything except `lane-scope` was confirmed on 2026-11-28 (`updated_at 18:39:39`). `lane-scope` is added after PR B.
@@ -273,7 +286,7 @@ Run in order and record evidence for each step. Steps 9–20 need the bot and ru
     Run `crinkl-security-reviewer`. The verdict is ISSUES FOUND and cites ADR 0012, rule 3/ADR 0005, and ADR 0002. Delete the scratch worktree afterwards.
 
 **Must not change**
-22. [ ] CI jobs `checks`, `data-files` and `gitleaks` are byte-identical except where the data-file-block PR changed them. They still pass on every PR in this task.
+22. [ ] CI jobs `checks`, `data-files` and `gitleaks` are byte-identical except where the data-file-block PR changed them. PR B also makes two changes, both covered in Implementation notes (PR B): it adds `edited` to the shared `on:` block, and it changes one `data-files` line to use the full ref `refs/remotes/origin/$BASE_REF`. Nothing else in the existing jobs changes. They still pass on every PR in this task.
 23. [ ] An owner session in the main checkout, with no `CRINKL_LANE`, can still edit any repo file.
 24. [ ] `git diff --name-only` per PR lists only the files assigned to that PR above. `git rev-parse origin/main` changes only when the owner merges.
 25. [ ] `CLAUDE.md` diff touches only Agent lanes, Non-negotiable/owner-only text, and Current phase.
@@ -302,8 +315,9 @@ Run in order and record evidence for each step. Steps 9–20 need the bot and ru
    - approvals 1
    - code-owner review, dismiss stale reviews, and last-push approval all on
    - bypass: `RepositoryRole` 5 (admin), `pull_request` mode
-2. Add `lane-scope` as a required check after PR B merges. A check can't be required until it has run once.
+2. Add `lane-scope` as a required check after PR B merges. A check can't be required until it has run once. Pin all four required checks (`checks`, `data-files`, `gitleaks`, `lane-scope`) to the GitHub Actions app (`integration_id: 15368`), so the bot can't satisfy a check by posting a commit status. Then check step 19.
 3. The bot `crinkl-bot` exists and is a Write collaborator. Create its token per Q0 and store it in the owner's Keychain with service name `crinkl-bot-token` (`security add-generic-password -s crinkl-bot-token -a crinkl-bot -w`, which prompts for the value so it stays out of shell history).
+4. Add a tag ruleset that targets all tags and restricts **creation**, update and deletion to the owner (the admin role). Blocking only updates would still let the bot create a new tag named `origin/main`. Then run the second part of step 18b.
 
 ### Implementation notes (PR A)
 - **Extra owner-only paths, beyond the design list:**
@@ -393,6 +407,34 @@ Run in order and record evidence for each step. Steps 9–20 need the bot and ru
 - **Scratch launcher test:** `test-launcher.sh` in the session scratchpad. The owner runs it, because it needs `git -c`, `git config` and pushes to a scratch `main`, which the project deny rules block for Claude.
   - It covers 11 cases (A–K): fresh start, clean reuse, the confirmed bypasses, a planted push URL or `pushRemote`, a repointed hook, a planted `CLAUDE.md` above the worktree, and a lane-only change that must not block.
   - **Result (owner, 2026-11-29):** all 11 cases (A–K) PASS. The owner ran it outside Claude against `9015a4f`'s `tools/lane-session.sh` and `tools/lanes.py`.
+
+### Implementation notes (PR B)
+- **Owner decisions (2026-11-29):**
+  - The CODEOWNERS sync test (`test_codeowners_matches_owner_only` in `tools/test_lanes.py`) ships in PR B. CODEOWNERS patterns must equal `owner_only` exactly, and each one is owned only by `@aayush24rai`.
+  - **No bootstrap pass.** PR A already put `lanes.toml` on `main`. If the base branch has no `lanes.toml` or `tools/lanes.py`, `git show` fails and so does the job.
+  - **The bot rules also apply when `github.actor` is the bot**, not only when it authored the PR. That way a bot push onto an owner PR is checked too. The bot login is read from the default branch's `lanes.toml` in the shell step. `lanes.py` doesn't get an `--actor` flag, because CI runs the default branch's checker, so a new flag wouldn't exist until after merge and this PR's own run would fail. A bot push onto an owner branch with no `<lane>/` prefix fails with the `<lane>/<slug>` error.
+- **Base retarget fix (security review finding 1, owner, 2026-11-29).** Before this fix, the bot could get `lane-scope` to pass on a PR into a base branch it controlled, then retarget the PR to `main`. Retargeting fires `edited`, which wasn't a trigger, so the green result stayed. Three changes close this:
+  - `lane-scope` loads `tools/lanes.py` and `lanes.toml` from `origin/<default branch>` (`github.event.repository.default_branch`), not from `$BASE_REF`. This replaces "the base branch's checker" in the design.
+  - Bot PRs, judged by author or actor, must target the default branch. Otherwise the job fails before diffing.
+  - `pull_request` now has `types: [opened, synchronize, reopened, edited]`, so a retarget re-runs the check. This changes the workflow's `on:` block, which all jobs share, so step 22 now reads "job definitions unchanged". The cost is that title or body edits re-run all four jobs.
+  - Step 18a red-teams this.
+- **Fake status (security review finding 2):** see manual step 2 and step 19. All four required checks get pinned to the GitHub Actions app.
+- **Tag hijack (security re-review, confirmed locally 2026-11-29, owner chose to fix both jobs).**
+  - With `fetch-depth: 0`, checkout also fetches tags. For a short name like `origin/main`, git checks `refs/tags/` before `refs/remotes/`, and tags aren't protected.
+  - In a scratch clone, a tag named `origin/main` on a commit that widened the lane made the job run that commit's checker. An out-of-lane PR then passed (exit 0), and git only printed "refname 'origin/main' is ambiguous".
+  - The fix: `lane-scope` and the PR range in `data-files` now use `refs/remotes/origin/...`.
+  - Manual step 4 adds a tag ruleset, and step 18b red-teams this.
+- **Residual: a failed check turned green by an owner action.** If the owner pushes after the bot, `github.actor` is the owner again and `lane-scope` passes. On an owner-authored PR, any of these does the same: an owner title or body edit (the `edited` trigger), a close-and-reopen, or "Update branch". A close-and-reopen turns a failed check green on the same head SHA, with no new commit. Re-runs keep the original actor, so a bot-triggered failure stays failed when re-run. Last-push approval doesn't help here, because the admin bypass lets the owner merge anyway. The real mitigation is that the owner reviews every commit in the PR before merging (Layer 4).
+- **CODEOWNERS follows gitignore rules.**
+  - A name with no slash (`lanes.toml`, `uv.lock`, `.python-version`, `.gitleaks.toml`, `.pre-commit-config.yaml`) matches in every folder, not only the root. That is stricter than `lanes.toml` and harmless.
+  - Matching is case-sensitive, while `owner_only` ignores case. A bot PR that uses a case variant is still caught by `lane-scope`.
+- **Follow-up (not in PR B):** `lane-scope` could flag bot PRs that add or change a `Status: approved` line in `docs/tasks/`. That needs a change to `tools/lanes.py`, and it takes effect only after it merges.
+- **Follow-up (owner, 2026-11-29): bot committer identity.**
+  - Lane sessions commit with `crinkl-bot`'s identity, which the launcher sets.
+  - `lane-scope` applies the bot rules whenever any commit in the PR range has the bot as committer.
+  - This closes title edits, owner pushes after a bot push, and close-and-reopen in one go, and attributes agent commits exactly.
+  - It needs its own spec. One risk to cover there: the committer identity is set in git config, and a session can override it, for example with `GIT_COMMITTER_*` variables or the pattern-rule gaps already listed. So that spec should say what stops a lane session from committing as the owner. The committer field is free text. Who pushed each commit (from PR timeline push events or the repository activity API), or required signed commits, would be stronger signals. The spec should choose one.
+- **Follow-up:** after PR B merges, root `CLAUDE.md` still says the CI lane scope check and CODEOWNERS "remain". It needs updating in an owner session (correctness review nit).
 
 ### Follow-ups
 - **Before Phase 5:** isolate lane sessions from the owner's credentials. Either use a separate macOS user (Q1 option c), or use Claude Code's built-in sandbox if it can be shown to block the Keychain, `~/.config/gh` and the git credential helper. Needs its own `/task` spec, with a red-team row proving that `unset GH_TOKEN; gh auth status` can't reach the owner account.

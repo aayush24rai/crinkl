@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    # edited: changing a PR's base branch must re-run lane-scope.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -48,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
-            range="origin/$BASE_REF..HEAD"
+            range="refs/remotes/origin/$BASE_REF..HEAD"
           elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
             range=HEAD
           else
@@ -90,3 +92,41 @@ jobs:
           fi
           printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks.toml"
           ./gitleaks git --redact --verbose --config "$RUNNER_TEMP/gitleaks.toml" --ignore-gitleaks-allow .
+
+  # Layer 3 lane scope check (ADR 0010). Bot PRs must stay in the lane named by
+  # their branch (<lane>/<slug>). Runs the default branch's tools/lanes.py and
+  # lanes.toml, never the PR's or its base's, so a PR can't widen its own lane.
+  # Fails closed if the default branch has neither. A bot push onto someone else's
+  # PR (the bot is github.actor) is held to the bot rules too, and a bot PR must
+  # target the default branch, so it can't be checked against a base the bot
+  # controls and then retargeted. Refs are fully qualified (refs/remotes/...) so
+  # a pushed tag named origin/<branch> can't stand in for the real branch.
+  lane-scope:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check bot PRs stay in their lane (default branch's checker)
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          ACTOR: ${{ github.actor }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git show "refs/remotes/origin/$DEFAULT_BRANCH:tools/lanes.py" > "$RUNNER_TEMP/lanes.py"
+          git show "refs/remotes/origin/$DEFAULT_BRANCH:lanes.toml" > "$RUNNER_TEMP/lanes.toml"
+          bot=$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["accounts"]["bot"])' "$RUNNER_TEMP/lanes.toml")
+          who=$AUTHOR
+          if [ "$ACTOR" = "$bot" ]; then who=$ACTOR; fi
+          if [ "$who" = "$bot" ] && [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::bot PRs must target $DEFAULT_BRANCH, not '$BASE_REF'"
+            exit 1
+          fi
+          git -c core.quotePath=false diff --name-only --no-renames "refs/remotes/origin/$BASE_REF...HEAD" \
+            | python3 -I "$RUNNER_TEMP/lanes.py" check-diff \
+                --config "$RUNNER_TEMP/lanes.toml" --author "$who" --head-ref "$HEAD_REF"

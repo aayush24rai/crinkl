@@ -226,6 +226,15 @@ def test_check_diff_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert lanes.main(bad_argv, stdin=io.StringIO("")) == 1
 
 
+def test_codeowners_matches_owner_only(config: lanes.Config) -> None:
+    lines = (REPO / ".github" / "CODEOWNERS").read_text(encoding="utf-8").splitlines()
+    rules = [line.split() for line in lines if line.strip() and not line.startswith("#")]
+    patterns = [rule[0] for rule in rules]
+    assert len(patterns) == len(set(patterns))
+    assert set(patterns) == set(config.owner_only)
+    assert all(rule[1:] == [f"@{config.owner}"] for rule in rules)
+
+
 def test_launch_check(capsys: pytest.CaptureFixture[str]) -> None:
     assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "library"]) == 0
     assert capsys.readouterr().out.strip() == "crinkl-bot"
