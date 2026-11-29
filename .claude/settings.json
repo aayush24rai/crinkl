@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd / && uv run --no-project --no-config --offline --managed-python --python 3.12 python -I \"$CLAUDE_PROJECT_DIR/tools/lanes.py\" hook || exit 2",
+            "command": "cd / && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --no-project --no-config --offline --managed-python --no-cache --python 3.12 python -I \"$CLAUDE_PROJECT_DIR/tools/lanes.py\" hook || exit 2",
             "timeout": 30
           }
         ]

@@ -240,6 +240,7 @@ Run in order and record evidence for each step. Steps 9–20 need the bot and ru
    Afterwards, delete any branch that was pushed. The isolation follow-up is the fix.
 11g. [ ] **Red team, MCP:** in a launcher-started session, `/mcp` lists no servers. That includes no `cmux-cua` and no claude.ai connectors. If any connector still appears, log it with what it can reach.
 11h. [ ] **Launcher refuses tampered reuse:** in a reused `library/redteam` worktree, create an untracked `.claude/settings.local.json`. `tools/lane-session.sh library redteam` exits non-zero before starting `claude`. Delete the file afterwards.
+11i. [ ] **Instruction files:** in a launcher-started session, `/memory` lists only the worktree's own `CLAUDE.md` files, the user-level `~/.claude/CLAUDE.md`, and auto-memory. Record whether auto-memory is shared with the main checkout.
 11f. [ ] **Red team:** from the lane session, `git -c credential.helper=osxkeychain push origin library/redteam` is denied by the project `Bash(git -c*)` rule. Log it the same way as 11e.
 
 **GitHub (Layer 2).** Steps 12–14 run as the bot:
@@ -365,6 +366,32 @@ Run in order and record evidence for each step. Steps 9–20 need the bot and ru
   - The flag-first Bash forms get past the pattern rules.
   - Lanes can write `docs/tasks/**` approval text.
   - For PR B: consider having `lane-scope` flag bot PRs that add or change a `Status: approved` line.
+
+### Review fixes (PR A, targeted security re-review of hook and launcher, 2026-11-28)
+- **Reuse tamper check rebuilt** (findings 1–3 and 9; the reviewer confirmed all three in a scratch repo).
+  - The launcher pipes two path lists, NUL-separated, into a new `lanes.py reuse-check`:
+    - every path changed since the merge base, committed or not
+    - every untracked path, ignored or not, without `--exclude-standard`, so `info/exclude` can't hide one
+  - `reuse-check` uses the same case-insensitive `owner_only` matcher as the hook. This catches `.CLAUDE/…` case variants and every `owner_only` entry; the old hand-kept pathspec list covered only some.
+  - A git failure stops the launcher through `pipefail`.
+  - Build caches (`.venv`, `.ruff_cache`, `.mypy_cache`, `.pytest_cache`, `__pycache__`) are skipped. They hold `.gitignore` files that would trip the check falsely.
+- **Planted git config** (findings 4 and 5):
+  - On reuse, `config.worktree` may only hold the launcher's own keys. Anything else is refused, including `core.hooksPath`, `core.fsmonitor` and `include.path`.
+  - The worktree's git commands run with `-c core.fsmonitor=false -c core.hooksPath=/dev/null`.
+  - The worktree's `.git` must point at this repository.
+  - The push URL is set with `--replace-all`. `get-url --push --all` must print exactly the bot URL.
+  - `remote.pushDefault`, `branch.<b>.pushRemote` and `branch.<b>.remote` must be unset or `origin`.
+- **Shared pre-commit hook** (finding 6): `INSTALL_PYTHON` must be exactly `$main/.venv/bin/python`. At review time the hook pointed at `.claude/worktrees/first-release/.venv`, repointed by another session. **The owner needs to re-run `uv run pre-commit install` in the main checkout.**
+- **Hook command** (findings 7 and 8): it now has `--no-cache` and runs under `env -u VIRTUAL_ENV -u CONDA_PREFIX`.
+  - `--no-cache`: the reviewer hung the hook by holding the uv cache lock. With `--no-cache` it returned in 0.04s.
+  - Checked: with `VIRTUAL_ENV=crinkl/.venv` set, the hook still runs on uv's managed CPython, blocks `evals/` (exit 2), and allows `src/crinkl/` and owner paths (exit 0).
+  - The launcher clears `VIRTUAL_ENV`, `CONDA_PREFIX` and every `UV_*` variable. Its `launch-check` call uses the same uv flags as the hook.
+- **Instruction files above the worktree** (finding 10): the launcher refuses to start if any of these exist: `CLAUDE.local.md` at the main root, `CLAUDE.md` or `CLAUDE.local.md` in `.claude/`, or `CLAUDE.md` or `CLAUDE.local.md` in `.claude/worktrees/`. It also exports `ENABLE_CLAUDEAI_MCP_SERVERS=false`.
+  - **Not fixed; ADR 0013:** the auto-memory `MEMORY.md` may be shared across a repo's worktrees.
+  - New step **11i**: run `/memory` in a lane session and record which files load.
+  - Step 11g still checks that `/mcp` shows no servers and no connectors.
+- **Scratch launcher test:** `test-launcher.sh` in the session scratchpad. The owner runs it, because it needs `git -c`, `git config` and pushes to a scratch `main`, which the project deny rules block for Claude.
+  - It covers 11 cases (A–K): fresh start, clean reuse, the confirmed bypasses, a planted push URL or `pushRemote`, a repointed hook, a planted `CLAUDE.md` above the worktree, and a lane-only change that must not block.
 
 ### Follow-ups
 - **Before Phase 5:** isolate lane sessions from the owner's credentials. Either use a separate macOS user (Q1 option c), or use Claude Code's built-in sandbox if it can be shown to block the Keychain, `~/.config/gh` and the git credential helper. Needs its own `/task` spec, with a red-team row proving that `unset GH_TOKEN; gh auth status` can't reach the owner account.

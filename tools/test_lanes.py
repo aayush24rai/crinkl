@@ -324,3 +324,30 @@ def test_hook_reads_notebook_path(worktree: Path) -> None:
     env = {"CLAUDE_PROJECT_DIR": str(worktree), "CRINKL_LANE": "library"}
     code, _ = run_hook_raw(json.dumps(payload), env)
     assert code == 2
+
+
+# --- reuse-check (launcher) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ".CLAUDE/settings.local.json",  # case variant of .claude/ on macOS
+        "CLAUDE.local.md",
+        "src/crinkl/.claude/skills/x/SKILL.md",
+        ".python-version",
+        "docs/decisions/0099-fake.md",
+        "src/crinkl/a.py\0tools/lanes.py",
+    ],
+)
+def test_reuse_check_flags_owner_only(paths: str, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["reuse-check", "--config", str(CONFIG_FILE)]
+    assert lanes.main(argv, stdin=io.StringIO(paths + "\0")) == 1
+    assert "owner-only path" in capsys.readouterr().err
+
+
+def test_reuse_check_passes_lane_files() -> None:
+    paths = "src/crinkl/a.py\0tests/test_a.py\0docs/tasks/x.md\0"
+    argv = ["reuse-check", "--config", str(CONFIG_FILE)]
+    assert lanes.main(argv, stdin=io.StringIO(paths)) == 0
+    assert lanes.main(argv, stdin=io.StringIO("")) == 0

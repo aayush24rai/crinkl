@@ -3,7 +3,7 @@
 Standard library only. Used by:
 - the lane guard hook (PreToolUse in .claude/settings.json): `lanes.py hook`
 - the CI lane scope check, which runs the base branch's copy: `lanes.py check-diff`
-- tools/lane-session.sh: `lanes.py launch-check <lane>`
+- tools/lane-session.sh: `lanes.py launch-check <lane>` and `lanes.py reuse-check`
 
 Every error fails closed: the hook blocks, and CI fails.
 """
@@ -95,6 +95,16 @@ def normalize(relpath: str) -> str:
     return path.as_posix()
 
 
+def owner_only_match(config: Config, path: str) -> str | None:
+    """Return the owner_only pattern `path` matches, ignoring case, or None.
+
+    Case is ignored because on a case-insensitive disk (macOS), writing
+    src/crinkl/claude.md overwrites src/crinkl/CLAUDE.md.
+    """
+    folded = path.casefold()
+    return next((p for p in config.owner_only if glob_match(folded, p.casefold())), None)
+
+
 def check_path(config: Config, lane: str, relpath: str) -> str | None:
     """Return why `lane` may not change `relpath`, or None if it may."""
     path = normalize(relpath)
@@ -102,12 +112,9 @@ def check_path(config: Config, lane: str, relpath: str) -> str | None:
         return None
     if lane not in config.lanes:
         return f"unknown lane '{lane}'"
-    # Owner-only paths ignore case: on a case-insensitive disk (macOS), writing
-    # src/crinkl/claude.md overwrites src/crinkl/CLAUDE.md.
-    folded = path.casefold()
-    for pattern in config.owner_only:
-        if glob_match(folded, pattern.casefold()):
-            return f"'{path}' is owner-only (matches '{pattern}')"
+    pattern = owner_only_match(config, path)
+    if pattern:
+        return f"'{path}' is owner-only (matches '{pattern}')"
     if any(glob_match(path, pattern) for pattern in config.lanes[lane].allow):
         return None
     return f"'{path}' is outside the {lane} lane"
@@ -219,6 +226,19 @@ def _run_check_diff(config_path: Path, author: str, head_ref: str, stdin: TextIO
     return 1 if errors else 0
 
 
+def _run_reuse_check(config_path: Path, stdin: TextIO) -> int:
+    """Fail if any NUL-separated path on stdin is owner-only."""
+    config = load_config(config_path)
+    hits = []
+    for path in sorted({p for p in stdin.read().split("\0") if p}):
+        pattern = owner_only_match(config, path)
+        if pattern:
+            hits.append(f"{path} (matches '{pattern}')")
+    for hit in hits:
+        print(f"changed or untracked owner-only path: {hit}", file=sys.stderr)
+    return 1 if hits else 0
+
+
 def _run_launch_check(config_path: Path, lane: str) -> int:
     config = load_config(config_path)
     if lane not in config.lanes or not config.lanes[lane].active:
@@ -243,6 +263,8 @@ def main(
     launch = sub.add_parser("launch-check", help="print the bot login if LANE is active")
     launch.add_argument("--config", type=Path, required=True)
     launch.add_argument("lane")
+    reuse = sub.add_parser("reuse-check", help="fail if any NUL-separated path is owner-only")
+    reuse.add_argument("--config", type=Path, required=True)
     args = parser.parse_args(argv)
 
     if args.command == "hook":
@@ -250,6 +272,8 @@ def main(
     if args.command == "check-diff":
         return _run_check_diff(args.config, args.author, args.head_ref, stdin)
     try:
+        if args.command == "reuse-check":
+            return _run_reuse_check(args.config, stdin)
         return _run_launch_check(args.config, args.lane)
     except LaneError as exc:
         print(exc, file=sys.stderr)
