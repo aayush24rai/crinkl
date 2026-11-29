@@ -25,6 +25,15 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 - **1.2** Label ground truth: vendor, date, total, tax, last-4, payment method, check number, handwritten yes/no; correct matches, including one-to-many and refund pairs.
 - **1.3** Eval harness with per-payment-type metrics, calibration, and a committed baseline; regression gate in CI. *Done when:* it runs in CI and prints metrics, even against a stub.
 
+### Demo slice (milestone before Phase 4; owner decision 2026-11-28)
+A phone photo of a synthetic (printed) receipt goes in, extraction pulls out vendor, date, and total, and the receipt lands in a searchable archive that can be browsed by year / month / vendor (as in ADR 0007), shown in a simple interface. Matching stays the core of v0.1 and comes after the demo. It starts once 0.3, 1.0, and enough synthetic receipts from 1.1 exist. Whether 1.2–1.3 (labels, eval harness) must also exist first is open (CLAUDE.md rule 6). It builds 3.1–3.3 early, ahead of the rest of Phase 3. It doesn't need Phase 2 and doesn't block it: Phase 2 can run in parallel.
+- **Constraint:** runs locally only, on synthetic receipts, and on public receipt datasets only once D.4 is cleared. No real client data. Auth, MFA, RLS and encryption stay required before any client data, as in v0.1.
+- **D.1** Interface: open. Options are in the brief's open questions.
+- **D.2** Steps pulled forward from Phases 3, 5, and 6: open, depends on D.1. See the brief.
+- **D.3** Activating the api or web lane in the lanes file (owner-only): open, depends on D.1. See the brief.
+- **D.4** Public receipt datasets (CORD, SROIE) are not used in evals, tests, or the demo until (a) their licenses are checked, and (b) the owner decides whether CLAUDE.md rule 5 needs a clarifying note, since they are real published receipts. Sending them through the 3.5 LLM path also needs (c) a note on ADR 0012. Adding them to the eval set also changes 1.1 (own + synthetic only), an eval-lane change that needs owner approval. See the brief.
+- *Done when:* starting from a clean clone, the documented commands take a synthetic receipt photo to an archive entry with vendor, date, and total; searching by vendor, date, or total finds the entry; and no data leaves the machine.
+
 ### Phase 2: Statement ingestion (library lane)
 - **2.1** PDF parser for 1–2 bank layouts → normalized transactions (which banks: open question in the brief). Statements arrive as PDFs, so this comes first (ADR 0014).
 - **2.2** CSV parser → normalized transactions.
