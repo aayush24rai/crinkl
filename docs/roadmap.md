@@ -21,13 +21,13 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 
 ### Phase 1: Contracts and eval data
 - **1.0** Shared data contracts, done alone before lanes split: Transaction, Document, MatchResult, payment-method types. *Done when:* merged; the eval and library lanes start in parallel after this.
-- **1.1** Collect eval documents (own + synthetic only): card receipts (clean, crumpled, faded, long, with tips), handwritten receipts, check stubs, supplier invoices with partial payments, refund slips. Collect 2–3 statements (CSV + PDF) that include checks, ATM withdrawals, refunds, and processor-prefixed card lines. Use the firm's answers on common payment cases to weight the set. *Before starting (✅ done):* extend the pre-commit and CI data-file block to statement and export formats (`.csv`, `.tsv`, `.ofx`, `.qfx`, `.qbo`, `.qif`, QuickBooks and SWIFT/BAI files, spreadsheets, archives) outside the synthetic paths (follow-up in `docs/tasks/2026-11-27-phase-0-2-tooling.md`).
+- **1.1** Collect eval documents (own + synthetic only), weighted toward the firm's main case (ADR 0014): store receipts, mostly thermal paper, including faded thermal receipts, photographed by phone in realistic conditions (uneven light, shadows, skew, curl, blur), plus crumpled, long, and tipped receipts. Include handwritten receipts for cash. Keep a smaller set of check stubs, supplier invoices with partial payments, and refund slips for v0.2. Collect 2–3 statements, mainly PDF plus one CSV, that include ATM withdrawals, processor-prefixed card lines, checks, and refunds. *Before starting (✅ done):* extend the pre-commit and CI data-file block to statement and export formats (`.csv`, `.tsv`, `.ofx`, `.qfx`, `.qbo`, `.qif`, QuickBooks and SWIFT/BAI files, spreadsheets, archives) outside the synthetic paths (follow-up in `docs/tasks/2026-11-27-phase-0-2-tooling.md`).
 - **1.2** Label ground truth: vendor, date, total, tax, last-4, payment method, check number, handwritten yes/no; correct matches, including one-to-many and refund pairs.
 - **1.3** Eval harness with per-payment-type metrics, calibration, and a committed baseline; regression gate in CI. *Done when:* it runs in CI and prints metrics, even against a stub.
 
 ### Phase 2: Statement ingestion (library lane)
-- **2.1** CSV parser → normalized transactions.
-- **2.2** PDF parser for 1–2 bank layouts.
+- **2.1** PDF parser for 1–2 bank layouts → normalized transactions (which banks: open question in the brief). Statements arrive as PDFs, so this comes first (ADR 0014).
+- **2.2** CSV parser → normalized transactions.
 - **2.3** Normalization: processor prefixes, check numbers, ATM withdrawals, refunds, payment method.
 - **2.4** Eval: transaction-level parse accuracy. *Done when:* every test statement parses correctly.
 
@@ -40,14 +40,12 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 - **3.6** Failure routing: retake → review queue; handwritten → manual-entry queue.
 - **3.7** Eval: field accuracy, rules-only vs rules+LLM, failure-type breakdown, handwritten share, LLM cost and latency. *Done when:* real numbers exist and failure modes are known.
 
-### Phase 4: Matching engine (library lane, ADR 0011)
+### Phase 4: Matching engine (library lane, ADRs 0011 and 0014)
 - **4.1** Candidate generation with payment-method date windows; evidence scoring with learned weights; global assignment; calibration; match explanations.
 - **4.2** Card matching. *Done when:* card eval cases pass.
-- **4.3** Check matching, including one check paying several invoices. *Done when:* check eval cases pass.
-- **4.4** Cash-pool reconciliation and flags. *Done when:* cash eval cases pass.
-- **4.5** Invoices paid in parts and refund pairing. *Done when:* invoice and refund eval cases pass.
-- **4.6** Per-client vendor alias learning from corrections.
-- **4.7** Classification: matched / review / missing receipt / unmatched receipt / cash flag. *Done when:* a CLI run (statement + documents → report) works end to end for all four payment types.
+- **4.3** Cash-pool reconciliation and flags. *Done when:* cash eval cases pass.
+- **4.4** Per-client vendor alias learning from corrections.
+- **4.5** Classification: matched / review / missing receipt / unmatched receipt / cash flag / deferred type. Check, transfer, and refund bank lines get "deferred type" with their payment type, not "missing receipt", so they don't appear in the "needs attention" call list (ADR 0014). *Done when:* a CLI run (statement + documents → report) works end to end for card and cash.
 
 ### Phase 5: Backend platform (api lane joins)
 - **5.1** FastAPI skeleton, Postgres schema, migrations.
@@ -64,7 +62,7 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 - **6.0** Frontend stack decision record (shadcn/ui proposed).
 - **6.1** Auth screens with MFA.
 - **6.2** Client list with status per client: receipts received, percent matched, missing count, review queue size, cash flags, last activity.
-- **6.3** Client workspace: upload flow with progress and retake prompts.
+- **6.3** Client workspace: bulk photo upload (many receipt photos at once, from a phone or a folder) with progress and per-photo retake prompts.
 - **6.4** Review queue: document beside transaction, approve / fix / reject, manual entry for handwritten receipts.
 - **6.5** Results view + CSV export.
 - **6.6** Archive view: browse by year / month / vendor / status, download, export audit pack.
@@ -82,6 +80,8 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 - **8.2** Feedback, published eval results per payment type, demo video, agent-log write-up.
 
 ## v0.2
+- Check matching, including one check paying several invoices. *Done when:* check eval cases pass (ADR 0014).
+- Invoices paid in parts and refund pairing. *Done when:* invoice and refund eval cases pass (ADR 0014).
 - QuickBooks Online read-only connection: match documents against transactions already in the client's books (needs its own decision record and Intuit's production review).
 - LLM agent with tools that resolves **ambiguous matches only**, kept only if it beats the engine on the eval.
 - More bank layouts.

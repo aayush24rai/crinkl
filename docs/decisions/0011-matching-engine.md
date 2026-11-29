@@ -43,3 +43,6 @@ Option 3, as a pipeline in `src/crinkl/`:
 - Matching runs in application code after decrypting one business's data, consistent with ADRs 0005 and 0007.
 - The individual techniques are not new. The contribution is applying them to messy multi-method small-business payments and publishing measured results.
 - The v0.2 LLM agent for ambiguous matches only ever sees what this engine marks ambiguous, and must beat the engine on the eval to be kept.
+
+## Notes
+- 2026-11-28: [ADR 0014](0014-v0-1-card-and-cash.md) narrows v0.1 to card and cash; check, invoice and refund matching move to v0.2. The engine design above is unchanged.

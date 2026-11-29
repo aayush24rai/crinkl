@@ -1,12 +1,13 @@
 # Crinkl: project brief
 
 - Date: 2026-11-27
+- Updated: 2026-11-28
 - Owner: Aayush Rai
 - Status: decisions locked for v0.1; Phase 0 (foundations) in progress
 
 ## Problem
 
-Small accounting firms that prepare taxes for small-business clients receive records in messy, non-standard forms: cash purchases, handwritten receipts, checks and bills paid by hand, supplier invoices paid weeks later, and bank statements as CSV or PDF. At tax time, someone matches each bank charge to its paper by hand and chases clients for whatever is missing.
+Small accounting firms that prepare taxes for small-business clients receive records in messy, non-standard forms: cash purchases, handwritten receipts, checks and bills paid by hand, supplier invoices paid weeks later, and bank statements, mostly as PDF. At tax time, someone matches each bank charge to its paper by hand and chases clients for whatever is missing.
 
 Existing tools cover receipt capture and basic matching, but they fit this work poorly:
 
@@ -22,19 +23,23 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
   - Food trucks: lots of cash purchases and handwritten receipts.
   - Flooring and roofing contractors: supplier invoices, checks, payments spread over time.
 - Clients do not use Crinkl directly in v0.1. The firm photographs and uploads their documents.
-- Many clients are likely on QuickBooks.
+- **How the firm works today** (firm answers, 2026-11-28):
+  - Most matching is store receipts against bank statements.
+  - Statements arrive as PDFs.
+  - Receipts arrive as original paper in a box covering months. Staff will photograph them with phones.
+  - Results are kept for records and entered into QuickBooks by firm staff.
 
 ## Goals and success criteria
 
 **Goals**
 
-1. Give firms one place to match every form of payment (card, check, cash, invoices and refunds) to its documentation. Flag missing receipts so staff know who to call, send uncertain items to review, and keep every record archived and exportable.
+1. Give firms one place to match every form of payment (card, check, cash, invoices and refunds) to its documentation. Flag missing receipts so staff know who to call, send uncertain items to review, and keep every record archived and exportable. v0.1 covers card and cash (ADR 0014).
 2. Build a portfolio project that shows industry-level AI engineering: a custom matching engine, measured evals, and a scoped multi-agent development workflow with enforced guardrails.
 3. Learn CI/CD and agent scoping by building them one piece at a time, each one tested before the next is added.
 
 **Success criteria**
 
-- Each payment type counts as done only when its eval cases pass. v0.1 is done when all four types pass.
+- Each payment type counts as done only when its eval cases pass. v0.1 is done when card and cash pass.
 - Accuracy is published per input type and per payment type, not as one headline number.
 - Confidence is calibrated: a stated 90% matches about 90% observed accuracy on the eval set.
 - The LLM extraction path's lift over rules alone is measured on synthetic and own receipts.
@@ -47,10 +52,10 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 ### In (v0.1)
 
 - Firm accounts with firm staff logins and MFA. Each firm has many client businesses.
-- Bank statement upload (CSV and PDF) and receipt photo upload.
+- Bank statement upload (PDF first, CSV also) and bulk phone-photo upload of receipts.
 - Extraction: image cleanup, OCR, rule-based parsing. Handwritten receipts go to a manual-entry queue.
 - An LLM extraction path, built and evaluated on synthetic and own receipts only, and switched off for client data.
-- Matching for all four payment types, built in this order: card, check, cash (ATM cash pool), invoices and refunds.
+- Matching for card and cash (ATM cash pool), built card then cash. Checks, invoices and refunds move to v0.2 (ADR 0014).
 - Review queue, results, CSV export.
 - Archive: browse, search, single-file download, and a yearly audit pack containing original photos plus a CSV index.
 - Firm dashboard: client list, a workspace per client (upload, review queue, results, archive, export), and a firm-wide "needs attention" view.
@@ -59,6 +64,7 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 ### Out (v0.1)
 
 - Client logins and client upload links.
+- Check, invoice-paid-later and refund matching (v0.2). Those bank lines are labeled with their payment type and reported as unmatched, not as missing receipts.
 - QuickBooks connection. A read-only connection is planned for v0.2.
 - Sending any client data to a third-party LLM.
 - Handwriting OCR models and vision LLMs.
@@ -71,11 +77,11 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 ### Matching
 
 - Normalize every bank line and document into one schema: strip card-processor prefixes, and extract check numbers, card last-4, and payment method.
-- Shortlist candidates using date windows that depend on payment method (days for cards, up to about two months for checks, invoice terms for invoices). A check-number match goes straight to the top.
+- Shortlist candidates using date windows that depend on payment method (days for cards; in v0.2, up to about two months for checks and invoice terms for invoices). In v0.2, a check-number match goes straight to the top.
 - Score evidence (amount with tip tolerance, date, vendor similarity, last-4, check number) with weights learned from labeled eval data.
-- Solve all matches together rather than one receipt at a time, including one payment covering several invoices.
+- Solve all matches together rather than one receipt at a time. In v0.2, this includes one payment covering several invoices.
 - Treat ATM withdrawals as a cash pool and flag months where documented cash spending exceeds withdrawals.
-- Pair each refund with its original charge.
+- Pair each refund with its original charge (v0.2).
 - Calibrate confidence and use it to send each item to auto-match, review, or unmatched.
 - Learn vendor aliases from reviewer corrections, per client only. Nothing is shared across clients.
 - Show the evidence behind every match.
@@ -109,7 +115,8 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 | AGPL-3.0, public repo | Security rests on keys and access control, not hidden code; a public repo is visible for the portfolio and inspectable by firms; AGPL discourages closed hosted forks | ADR 0009 |
 | Agent workflow: lanes, bot account, two lanes first, only the owner merges | Parallel agents need enforced scope, and the guardrails themselves must be human-owned | ADR 0010 |
 | Matching engine: record linkage with global assignment, cash pool, calibrated confidence, per-client learning | Messy multi-method payments are the industry's weak spot and Crinkl's core bet | ADR 0011 |
-| All four payment types in v0.1, built card → check → cash → invoices and refunds | Full coverage is the point; the order keeps hard cases from blocking easy ones | ADR 0011 |
+| v0.1 matches card and cash, built card → cash; checks, invoices and refunds in v0.2 | Store receipts against bank statements are the firm's main case; the hardest cases no longer block v0.1 | ADR 0014 |
+| PDF statement parser before CSV | Statements arrive as PDFs | ADR 0014 |
 | Handwritten receipts go to manual entry; LLM path evaluated on synthetic data only, off for client data | Free servers can't run handwriting models; free-tier LLMs may train on inputs, which firms can't accept | ADR 0012 |
 | v0.1 output is CSV + audit pack; QuickBooks read-only in v0.2 | Production QuickBooks access needs Intuit's app review, a privacy policy, a EULA, and encrypted token storage | Roadmap |
 | Firm dashboard in v0.1 | Staff work across many clients; the firm-wide "needs attention" view is the core value | Roadmap |
@@ -149,10 +156,8 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - **Firm-wide views under RLS:** the API sets one `business_id` per request, but the "needs attention" view spans every client. Either loop over clients, or add a firm-level RLS setting. To decide in Phase 5.
 - **QuickBooks write-back in v0.3:** attaching receipts to matched transactions and creating cash expense entries. Proposed, not confirmed.
 - **Client upload links in a later version:** proposed, not confirmed.
-- **For the firm:**
-  - What do they do with the output (tax software, QuickBooks, something else)?
-  - Which payment cases are most common?
-  - How do clients hand over documents?
+- **Bank PDF layouts:** which banks' statement layouts to support first (Phase 2.1).
+- **QuickBooks import:** can a QuickBooks-importable CSV export cover v0.1? Verify QuickBooks Online's current bank-transaction and expense import formats, with their columns and limits, against Intuit's own docs before deciding.
 - **Name redaction:** redacting personal names conflicts with vendors named after people ("Mike Chen Plumbing") and person-named ACH or Zelle payees. Needs eval cases.
 - **LLM for client data later:** which provider's terms a firm could accept.
 - **Search latency budget** for the 10,000-receipt test (Phase 5.9).
@@ -163,7 +168,8 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 
 - **Crowded market:** basic receipt matching is common. Crinkl's edge depends on the firm workflow, messy inputs, no per-client pricing, and trust.
 - **Handwriting volume:** if many receipts are handwritten, manual entry becomes the bottleneck. The eval set should measure the share.
-- **Scope:** all four payment types in v0.1 adds the most matching complexity. Mitigated by the build order and per-type eval gates.
+- **Scope:** v0.1 covers card and cash only, so check-heavy clients see their checks as unmatched until v0.2. Mitigated by per-type eval gates and the revisit trigger in ADR 0014.
+- **Phone-photo quality:** faded thermal paper and phone photos may lower OCR accuracy. The eval set measures it.
 - **Agents gaming the evals:** an agent that can edit both code and its tests may weaken the tests. Mitigated by separating the eval and library lanes.
 - **Third-party tools:** plugins, MCP servers, and hooks run with your permissions and can carry prompt injection.
 - **Public repo:** a committed secret is permanent in git history. A personal email in commit history is exposed.
