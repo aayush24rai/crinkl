@@ -62,7 +62,7 @@ uv run pre-commit run --all-files    # every pre-commit hook on every file
 
 ## Documentation: nothing lives only in a chat
 
-- `docs/STATUS.md`: current state, next steps, deferred items, known stale docs. Read it first in every session. Update it at the end of every session and after every merge.
+- `docs/STATUS.md`: current state, next steps, deferred items. Read it first in every session. Update it at the end of every session and after every merge.
 - `docs/journal/YYYY-MM-DD.md`: one entry per working day: done, decisions (with links), findings, lessons, next. Never rewrite an earlier day.
 - `docs/manual-config.md`: every setting outside the repo (GitHub, accounts, Keychain item names). Never secrets.
 - Where decisions go: architecture → a new ADR; product or scope → the brief and roadmap; task-level → the task spec in `docs/tasks/`.
