@@ -67,6 +67,8 @@ This is the single place to answer "where are we, and what's next?" Details live
 - **Before Phase 2.1:** decide the synthetic test-fixtures path (PDF fixtures).
 - **Eval data:** check the CORD and SROIE licenses before use.
 - **Bot token:** renew crinkl-bot's token by 2026-12-27.
+- **typescript-eslint:** bump `web/` from 8.72.2 to 8.74.0 or later once 8.74.0 is 14 days old. It fixes a moderate `minimatch` advisory in this dev-only lint tool (accepted for now; it reads only our own config).
+- **Hosted auth settings (owner):** set `crinkl-pilot` to match `supabase/config.toml`, including "require current password" for password changes. Checklist in [manual-config.md](manual-config.md).
 
 ## Where things live
 

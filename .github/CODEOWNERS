@@ -12,6 +12,7 @@ lanes.toml @aayush24rai
 tools/** @aayush24rai
 docs/decisions/** @aayush24rai
 docs/agent-log.md @aayush24rai
+docs/tasks/2026-11-29-pilot-contracts.md @aayush24rai
 **/pyproject.toml @aayush24rai
 uv.lock @aayush24rai
 **/uv.toml @aayush24rai

@@ -202,6 +202,8 @@ def test_allowed(config: lanes.Config, lane: str, path: str) -> None:
         ("api", "supabase/config.toml", "owner-only"),
         ("api", "supabase/functions/x/index.ts", "owner-only"),
         ("api", "supabase/seed.sql", "owner-only"),
+        ("api", "docs/tasks/2026-11-29-pilot-contracts.md", "owner-only"),
+        ("web", "docs/tasks/2026-11-29-pilot-contracts.md", "owner-only"),
         ("api", "supabase/.temp/project-ref", "outside the api lane"),
         ("api", "supabase/x.sql", "outside the api lane"),
         ("web", "supabase/migrations/x.sql", "outside the web lane"),
