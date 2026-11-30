@@ -30,6 +30,30 @@ owner_only = [
     "**/.gitleaksignore",
     "**/.gitignore",
     "**/.gitattributes",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/.npmrc",
+    "**/pnpm-lock.yaml",
+    "**/yarn.lock",
+    "**/bun.lock*",
+    "**/npm-shrinkwrap.json",
+    "**/.pnpmfile.cjs",
+    "**/.yarnrc",
+    "**/.yarnrc.yml",
+    "**/bunfig.toml",
+    "supabase/config.toml",
+    "supabase/functions/**",
+    "supabase/seed.sql",
+    "**/vite.config.*",
+    "**/vitest.config.*",
+    "**/playwright.config.*",
+    "**/eslint.config.*",
+    "**/postcss.config.*",
+    "**/tailwind.config.*",
+    "web/functions/**",
+    "**/_headers",
+    "**/_redirects",
+    "**/wrangler.toml",
 ]
 
 [accounts]
@@ -44,12 +68,12 @@ allow = ["src/crinkl/**", "tests/**", "docs/tasks/**"]
 active = true
 allow = ["evals/**", "docs/tasks/**"]
 
-[lanes.api] # from Phase 5
-active = false
-allow = ["api/**", "docs/tasks/**"]
+[lanes.api] # pilot (ADR 0015): Supabase migrations, RLS and storage policies, their tests
+active = true
+allow = ["supabase/migrations/**", "supabase/tests/**", "docs/tasks/**"]
 
-[lanes.web] # from Phase 6
-active = false
+[lanes.web] # pilot (ADR 0015): the Vite + React + TypeScript app
+active = true
 allow = ["web/**", "docs/tasks/**"]
 
 [lanes.reviewer] # read-only

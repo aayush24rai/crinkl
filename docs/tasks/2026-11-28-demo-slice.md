@@ -1,7 +1,7 @@
 # Task: Add the demo-slice milestone to the roadmap and brief, with its open options (docs only)
 
 **Date:** 2026-11-28
-**Status:** draft
+**Status:** superseded (by the first release, #6, which the pilot later replaced; [ADR 0015](../decisions/0015-pilot-stack.md))
 **Risk:** low. Docs only, additions only, and one revert undoes it. No code, auth, or data paths.
 
 ## Goal

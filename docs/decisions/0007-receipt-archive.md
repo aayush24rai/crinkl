@@ -53,3 +53,5 @@ Constraints:
 ## Notes
 
 **2026-11-27:** Section heading changed from "Proposed scope" to "Decision" (editorial; the record was already accepted). The yearly audit pack contains the **original photos only**, plus the CSV index. Cleaned copies stay viewable in the app but are not exported. Originals are the record auditors want, and leaving out cleaned copies halves the zip size.
+
+**2026-11-29:** In the pilot ([ADR 0015](0015-pilot-stack.md)), receipt images live in a private Supabase storage bucket, not R2, and only the processed image is stored (re-encoded in the browser, which strips EXIF and GPS). The firm keeps the paper receipts as the originals. The pilot has no audit pack and no quotas. Q1 (keep the untouched original) is revisited before the MVP rather than automatically applied again.

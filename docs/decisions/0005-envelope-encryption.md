@@ -24,3 +24,7 @@ Option 2 on top of provider encryption:
 - Encrypted fields can't be filtered in SQL — matching runs in application code after decrypting one business's data.
 - If the master key leaks, all data keys are exposed. Upgrade path: a managed KMS.
 - The README must state plainly that the operator can technically decrypt, and how that access is restricted. No "zero-access" claims.
+
+## Notes
+
+**2026-11-29:** The pilot does not use app-level envelope encryption ([ADR 0015](0015-pilot-stack.md)). It relies on Supabase encryption at rest, RLS that requires MFA (`aal2`), and a private storage bucket. This record is revisited before the MVP rather than automatically applied again.

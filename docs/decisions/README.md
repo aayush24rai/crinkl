@@ -4,6 +4,8 @@ One file per decision. Never edit an accepted record's decision — supersede it
 
 Dated notes may be appended to an accepted record under a `## Notes` heading to clarify it or point to related records. A note never changes the decision.
 
+A record that sets an earlier decision aside for a limited stage only (for example the pilot) says so in a `Departs from (<stage> only): NNNN` header line. The earlier record stays accepted for later stages and gets a dated note pointing to the new one.
+
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-postgres-primary-database.md) | Postgres as the primary database | Accepted |
@@ -19,6 +21,7 @@ Dated notes may be appended to an accepted record under a `## Notes` heading to 
 | [0011](0011-matching-engine.md) | Matching engine: record linkage with global assignment | Accepted |
 | [0012](0012-extraction-data-policy.md) | Extraction: manual entry for handwriting, LLM evaluated on synthetic data only | Accepted |
 | [0014](0014-v0-1-card-and-cash.md) | v0.1 matches card and cash only; checks, invoices and refunds in v0.2 | Accepted |
+| [0015](0015-pilot-stack.md) | Pilot stack: Vite SPA on Cloudflare Pages, Supabase with MFA and RLS, browser photo processing and OCR | Accepted |
 
 ## Template
 

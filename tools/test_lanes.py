@@ -35,6 +35,17 @@ def _git(cwd: Path, *args: str) -> None:
 
 
 @pytest.fixture
+def inactive_config_file(tmp_path: Path) -> Path:
+    """A minimal config with one inactive lane, so tests don't depend on lanes.toml."""
+    path = tmp_path / "lanes.toml"
+    path.write_text(
+        'owner_only = []\n[accounts]\nowner = "o"\nbot = "crinkl-bot"\n'
+        '[lanes.later]\nactive = false\nallow = ["later/**"]\n'
+    )
+    return path
+
+
+@pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """A throwaway main checkout with the real lanes.toml and one commit."""
     main = tmp_path / "main"
@@ -94,8 +105,8 @@ def test_real_config_loads(config: lanes.Config) -> None:
     assert config.bot == "crinkl-bot"
     assert config.owner == "aayush24rai"
     assert {"library", "eval", "api", "web", "reviewer"} <= set(config.lanes)
-    assert not config.lanes["api"].active
-    assert not config.lanes["web"].active
+    assert config.lanes["api"].active
+    assert config.lanes["web"].active
 
 
 @pytest.mark.parametrize(
@@ -132,6 +143,10 @@ def test_missing_config_raises(tmp_path: Path) -> None:
         ("library", "docs/tasks/2026-12-01-x.md"),
         ("eval", "evals/data/synthetic/r1.png"),
         ("eval", "docs/tasks/2026-12-01-x.md"),
+        ("web", "web/src/App.tsx"),
+        ("web", "web/index.html"),
+        ("api", "supabase/migrations/20261201000000_init.sql"),
+        ("api", "supabase/tests/rls_test.sql"),
         ("owner", ".github/workflows/ci.yml"),
     ],
 )
@@ -161,6 +176,38 @@ def test_allowed(config: lanes.Config, lane: str, path: str) -> None:
         ("library", "tests/.gitattributes", "owner-only"),
         ("library", "src/crinkl/.gitignore", "owner-only"),
         ("library", "src/crinkl/.mcp.json", "owner-only"),
+        ("web", "web/package.json", "owner-only"),
+        ("web", "web/package-lock.json", "owner-only"),
+        ("web", "web/.npmrc", "owner-only"),
+        ("web", "web/pnpm-lock.yaml", "owner-only"),
+        ("web", "web/yarn.lock", "owner-only"),
+        ("web", "web/bun.lockb", "owner-only"),
+        ("web", "web/bun.lock", "owner-only"),
+        ("api", "supabase/package.json", "owner-only"),
+        ("web", "web/npm-shrinkwrap.json", "owner-only"),
+        ("web", "web/.pnpmfile.cjs", "owner-only"),
+        ("web", "web/.yarnrc.yml", "owner-only"),
+        ("web", "web/.yarnrc", "owner-only"),
+        ("web", "web/bunfig.toml", "owner-only"),
+        ("web", "web/vite.config.ts", "owner-only"),
+        ("web", "web/vitest.config.mts", "owner-only"),
+        ("web", "web/playwright.config.ts", "owner-only"),
+        ("web", "web/eslint.config.js", "owner-only"),
+        ("web", "web/postcss.config.cjs", "owner-only"),
+        ("web", "web/tailwind.config.ts", "owner-only"),
+        ("web", "web/functions/api/x.ts", "owner-only"),
+        ("web", "web/public/_headers", "owner-only"),
+        ("web", "web/public/_redirects", "owner-only"),
+        ("web", "web/wrangler.toml", "owner-only"),
+        ("api", "supabase/config.toml", "owner-only"),
+        ("api", "supabase/functions/x/index.ts", "owner-only"),
+        ("api", "supabase/seed.sql", "owner-only"),
+        ("api", "supabase/.temp/project-ref", "outside the api lane"),
+        ("api", "supabase/x.sql", "outside the api lane"),
+        ("web", "supabase/migrations/x.sql", "outside the web lane"),
+        ("api", "web/src/App.tsx", "outside the api lane"),
+        ("api", "api/main.py", "outside the api lane"),
+        ("api", "src/crinkl/x.py", "outside the api lane"),
         ("reviewer", "src/crinkl/x.py", "outside the reviewer lane"),
         ("nosuch", "src/crinkl/x.py", "unknown lane"),
     ],
@@ -200,9 +247,10 @@ def test_bot_branch_needs_lane_prefix(config: lanes.Config, head_ref: str) -> No
     assert "<lane>/<slug>" in errors[0]
 
 
-def test_bot_inactive_lane_fails(config: lanes.Config) -> None:
-    assert lanes.check_diff(config, "crinkl-bot", "api/x", ["api/main.py"]) == [
-        "lane 'api' is not active"
+def test_bot_inactive_lane_fails(inactive_config_file: Path) -> None:
+    config = lanes.load_config(inactive_config_file)
+    assert lanes.check_diff(config, "crinkl-bot", "later/x", ["later/a.py"]) == [
+        "lane 'later' is not active"
     ]
 
 
@@ -235,10 +283,11 @@ def test_codeowners_matches_owner_only(config: lanes.Config) -> None:
     assert all(rule[1:] == [f"@{config.owner}"] for rule in rules)
 
 
-def test_launch_check(capsys: pytest.CaptureFixture[str]) -> None:
+def test_launch_check(capsys: pytest.CaptureFixture[str], inactive_config_file: Path) -> None:
     assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "library"]) == 0
     assert capsys.readouterr().out.strip() == "crinkl-bot"
-    assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "api"]) == 1
+    assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "web"]) == 0
+    assert lanes.main(["launch-check", "--config", str(inactive_config_file), "later"]) == 1
     assert lanes.main(["launch-check", "--config", str(CONFIG_FILE), "owner"]) == 1
 
 
