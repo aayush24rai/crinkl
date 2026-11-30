@@ -58,6 +58,7 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
   - TOTP MFA: enroll and verify on.
   - Anonymous sign-ins: off.
   - Passwords: minimum length 12; require the current password to change it; secure password change (email reauthentication) off.
+  - Email: "Secure email change" on, so an email change needs confirmation from both addresses (and never completes, since the pilot sends no email).
   - MFA: at most 1 enrolled factor per user.
   - GraphQL: off.
   - Organization settings: the Supabase AI assistant and data sharing with AI providers off.

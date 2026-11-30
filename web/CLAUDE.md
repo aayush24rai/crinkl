@@ -11,8 +11,8 @@ Everything else is denied. `lanes.toml` is the source of truth. If you need a de
 ## Rules
 - **Keys:** only the publishable (anon) key, read from `import.meta.env.VITE_SUPABASE_ANON_KEY`. Never ask for, read or use the service-role key or the database password. Never read `.env.local`. Never run `supabase login`, `link`, `db push` or `config push`, or `wrangler login`.
 - **MFA:** tenant data is only reachable with an `aal2` session. Every tenant route requires `aal2`; the UI is not the guard, RLS is, but the UI must never hide an `aal1` failure.
-- **Accounts:** no email-based flows (invite, magic link, sign-up, password reset, email change). First login is TOTP enrollment, then a required password change that sends the current (temporary) password (see the contract). A user with no `firm_members` row yet sees an "ask the owner to finish setup" screen.
-- **Receipts:** a confirmed receipt is locked; the UI offers no edit or delete for it. Delete a draft's photo first, then its row.
+- **Accounts:** no email-based flows (invite, magic link, sign-up, password reset, email change). First login is TOTP enrollment, then a required password change that sends the current (temporary) password (see the contract). After any password change, call `auth.signOut({ scope: 'others' })`. A user with no `firm_members` row yet sees an "ask the owner to finish setup" screen.
+- **Receipts:** a confirmed receipt is locked; the UI offers no edit or delete for it. Confirm only after the photo is uploaded. Delete a draft's photo first, then its row.
 - **No outside requests:** the app talks only to its own origin and the Supabase project. No CDNs, web fonts, analytics, error trackers or third-party scripts. The CSP in `public/_headers` enforces this; don't work around it (no inline scripts, no `eval`, no `data:` images). Realtime is not used: there is no `wss:` origin, and the answer is not a wildcard.
 - **Tesseract.js** uses only the self-hosted assets that `npm run assets` copies into `public/tesseract/`:
   ```ts

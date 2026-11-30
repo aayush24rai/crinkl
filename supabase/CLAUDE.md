@@ -17,7 +17,8 @@ Everything else is denied, including `supabase/config.toml`, `supabase/seed.sql`
 - **API surface:** no `security definer` function except the audit trigger function in the contract; no views without `security_invoker`; revoke `EXECUTE` from `public` and `anon`; grant `authenticated` only what the policies need; grant `anon` nothing.
 - **audit_log** is append-only and never holds receipt text, amounts or vendor names.
 - **Storage:** the `receipts` bucket is private, JPEG only, 2 MB limit; object paths are `{firm_id}/{client_id}/{receipt_id}.jpg`. Uploads and deletes are tied to a draft receipt row; a confirmed receipt and its photo are locked.
-- **Grants:** local automatic grants are off, like the hosted project. Grant exactly the contract's list, column-level for updates, and test it with `table_privs_are`.
+- **Grants:** local automatic grants are off, like the hosted project. Grant exactly the contract's list, column-level for inserts and updates, and test it with `table_privs_are`, `column_privs_are` and `sequence_privs_are`. Don't touch `storage.objects` grants (platform-owned).
+- **Storage policies:** always write `objects.name`, never a bare `name`, inside subqueries.
 - **Test data:** synthetic only. No real names, firms, vendors or amounts.
 - Migrations are append-only once merged: fix forward with a new migration.
 
