@@ -100,3 +100,6 @@ Options 2, 4, 6 and 8.
 - The MVP backend (custom `api/` per Phases 5–7, or extending Supabase) is revisited before Phase 5. ADRs 0001, 0005 and 0007 carry notes pointing here.
 - Widening ADR 0012 from LLMs to all outside data processors stays a deferred follow-up; this record states the rule for the pilot.
 - **Revisit** if the firm outgrows the free plan, if pausing disrupts work, or before any client data beyond receipts (statements) enters the pilot.
+
+## Notes
+- **2026-11-29:** How the owner "invites staff" in the pilot. The owner creates each staff account in the Supabase dashboard with a temporary password and marks it confirmed. The pilot sends no auth emails: Supabase's default SMTP only delivers to the project's org team members. There are no invite, magic-link, sign-up or password-reset email flows. On first login the app requires TOTP enrollment, then a password change; a signed-in user can also change their password later. The owner adds the user's firm membership only after witnessing their TOTP enrollment and checking that exactly one factor exists, so someone who saw the temporary password can't enroll their own factor and reach firm data. A lost device or password is reset the same way: membership removed, all factors deleted, re-enrolled, membership re-added. The contract is in `docs/tasks/2026-11-29-pilot-contracts.md`.

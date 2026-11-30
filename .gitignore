@@ -13,13 +13,19 @@ build/
 # Node
 node_modules/
 web/dist/
+web/public/tesseract/
+web/test-results/
+web/playwright-report/
 
 # Env and secrets
 .env
 .env.*
+.env*.local
 !.env.example
+.dev.vars
 *.pem
 *.key
+**/signing_keys*.json
 
 # Data — never commit real receipts or statements
 evals/data/private/
@@ -34,3 +40,9 @@ uploads/
 .DS_Store
 .vscode/
 .idea/
+
+# Supabase CLI and Cloudflare wrangler local state
+supabase/.temp/
+supabase/.branches/
+supabase/snippets/
+.wrangler/

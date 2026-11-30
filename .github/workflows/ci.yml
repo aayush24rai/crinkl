@@ -27,6 +27,26 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest
 
+  # Pilot web app (ADR 0015). Install scripts are off (web/.npmrc), so npm ci
+  # runs no dependency postinstall; the Supabase CLI binary isn't needed here.
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   # Backs up the pre-commit data-file block (images, PDFs, statements,
   # spreadsheets, archives), which `git commit --no-verify` skips. Plain shell
   # with the rule defined here, so a PR can't relax it by editing repo files.

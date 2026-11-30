@@ -19,6 +19,7 @@ owner_only = [
     "tools/**",
     "docs/decisions/**",
     "docs/agent-log.md",
+    "docs/tasks/2026-11-29-pilot-contracts.md",
     "**/pyproject.toml",
     "uv.lock",
     "**/uv.toml",
