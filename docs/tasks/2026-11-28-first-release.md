@@ -1,7 +1,7 @@
 # Task: Replace the demo slice with a secure first release (early access) in the roadmap and brief (docs only)
 
 **Date:** 2026-11-28
-**Status:** approved
+**Status:** done (replaced by the pilot, [ADR 0015](../decisions/0015-pilot-stack.md); see the roadmap's Pilot section)
 **Risk:** low. Docs only, two files plus this spec, one revert undoes it. It plans security work but changes no code, auth, data, or config.
 
 ## Goal
