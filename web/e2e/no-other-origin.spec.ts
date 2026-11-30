@@ -1,0 +1,59 @@
+// ADR 0015: the app requests nothing but its own origin and the Supabase project.
+// Walks the whole pilot flow (sign in, MFA, clients, capture with OCR, confirm,
+// archive) against a mocked Supabase, under the production CSP, and checks every
+// request the page and its workers made.
+import { expect, test } from '@playwright/test';
+import { APP_ORIGIN, CLIENT, mockSupabase, signIn, SUPABASE_URL, syntheticReceiptJpeg } from './support';
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+test('the full flow requests only the app and Supabase origins', async ({ page, context }, testInfo) => {
+  test.setTimeout(120_000);
+  const state = await mockSupabase(context);
+
+  await signIn(page);
+  await page.screenshot({ path: testInfo.outputPath('1-clients.png'), fullPage: true });
+
+  await page.getByRole('link', { name: 'Add receipts' }).click();
+  await expect(page.getByRole('heading', { name: `Add receipts for ${CLIENT.name}` })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'receipt.jpg',
+    mimeType: 'image/jpeg',
+    buffer: await syntheticReceiptJpeg(page),
+  });
+  await page.getByRole('button', { name: 'Upload 1 receipt' }).click();
+  await expect(page.getByText('Uploaded', { exact: true })).toBeVisible({ timeout: 90_000 });
+  await page.screenshot({ path: testInfo.outputPath('2-capture.png'), fullPage: true });
+
+  await page.getByRole('link', { name: 'Check details' }).click();
+  await expect(page.getByRole('heading', { name: 'Check receipt' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Receipt' })).toBeVisible();
+  // OCR prefill is best effort; make sure every field is filled before confirming.
+  const vendor = page.getByLabel('Vendor');
+  if (!(await vendor.inputValue())) await vendor.fill('Sample Store');
+  const date = page.getByLabel('Date');
+  if (!(await date.inputValue())) await date.fill('2026-11-20');
+  const total = page.getByLabel('Total ($)');
+  if (!(await total.inputValue())) await total.fill('13.00');
+  await page.screenshot({ path: testInfo.outputPath('3-review.png'), fullPage: true });
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByText(/Confirmed\. It can't be changed/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Delete|Save|Confirm/ })).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Receipts', exact: true }).click();
+  await expect(page.locator('.badge.confirmed')).toHaveText('Confirmed');
+  await page.screenshot({ path: testInfo.outputPath('4-archive.png'), fullPage: true });
+
+  expect(state.blocked, 'requests to other origins').toEqual([]);
+  expect(state.cspViolations, 'CSP violations').toEqual([]);
+  const origins = new Set(state.requests.filter((u) => u.startsWith('http')).map((u) => new URL(u).origin));
+  expect([...origins].sort()).toEqual([APP_ORIGIN, SUPABASE_URL].sort());
+  for (const asset of ['/tesseract/worker.min.js', '/tesseract/eng.traineddata']) {
+    expect(state.requests, `${asset} served by the app`).toContain(`${APP_ORIGIN}${asset}`);
+  }
+  expect(state.requests.some((u) => u.startsWith(`${APP_ORIGIN}/tesseract/tesseract-core-`))).toBe(true);
+  expect(state.signedExpiries.length).toBeGreaterThan(0);
+  expect(Math.max(...state.signedExpiries)).toBeLessThanOrEqual(300);
+  expect(state.writes).toEqual(['insert receipts', 'upload', 'update receipts', 'update receipts']);
+});
