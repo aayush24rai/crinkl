@@ -2,9 +2,8 @@
 // a photo that can't be processed is rejected without writing anything. The test
 // photos are generated here; no image file is committed.
 import { expect, test } from '@playwright/test';
-import { CLIENT, jpegFromMultipart, mockSupabase, signIn, syntheticReceiptJpeg, withExif } from './support';
+import { CLIENT, EXIF_HEADER, mockSupabase, signIn, syntheticReceiptJpeg, withExif } from './support';
 
-const EXIF_HEADER = Buffer.from('Exif\0\0', 'binary');
 const CANARY = 'CRINKL-EXIF-CANARY-1f3a';
 
 test.beforeEach(async ({ page }) => {
@@ -28,11 +27,13 @@ test('EXIF and GPS are stripped before upload', async ({ page, context }) => {
 
   expect(state.uploads).toHaveLength(1);
   const body = state.uploads[0]!.body;
-  const uploaded = jpegFromMultipart(body);
+  const uploaded = state.uploads[0]!.file;
   expect(uploaded.length).toBeGreaterThan(1000);
   expect([...uploaded.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
-  expect(body.indexOf(EXIF_HEADER), 'no Exif segment in the upload').toBe(-1);
-  expect(body.includes(CANARY), 'no EXIF text in the upload').toBe(false);
+  for (const bytes of [uploaded, body]) {
+    expect(bytes.indexOf(EXIF_HEADER), 'no Exif segment in the upload').toBe(-1);
+    expect(bytes.includes(CANARY), 'no EXIF text in the upload').toBe(false);
+  }
   expect(uploaded.equals(photo)).toBe(false);
 });
 

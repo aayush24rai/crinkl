@@ -7,12 +7,17 @@ import { APP_ORIGIN, CLIENT, mockSupabase, signIn, SUPABASE_URL, syntheticReceip
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test('the full flow requests only the app and Supabase origins', async ({ page, context }, testInfo) => {
+test('the full flow requests only the app and Supabase origins', async ({ page, context, browserName }, testInfo) => {
   test.setTimeout(120_000);
+  // Playwright injects a stylesheet to take a screenshot in WebKit, which the strict
+  // CSP blocks and reports as a violation. Screenshots are taken in Chromium only.
+  const screenshot = async (name: string) => {
+    if (browserName !== 'webkit') await page.screenshot({ path: testInfo.outputPath(name), fullPage: true });
+  };
   const state = await mockSupabase(context);
 
   await signIn(page);
-  await page.screenshot({ path: testInfo.outputPath('1-clients.png'), fullPage: true });
+  await screenshot('1-clients.png');
 
   await page.getByRole('link', { name: 'Add receipts' }).click();
   await expect(page.getByRole('heading', { name: `Add receipts for ${CLIENT.name}` })).toBeVisible();
@@ -23,7 +28,7 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
   });
   await page.getByRole('button', { name: 'Upload 1 receipt' }).click();
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible({ timeout: 90_000 });
-  await page.screenshot({ path: testInfo.outputPath('2-capture.png'), fullPage: true });
+  await screenshot('2-capture.png');
 
   await page.getByRole('link', { name: 'Check details' }).click();
   await expect(page.getByRole('heading', { name: 'Check receipt' })).toBeVisible();
@@ -35,7 +40,7 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
   if (!(await date.inputValue())) await date.fill('2026-11-20');
   const total = page.getByLabel('Total ($)');
   if (!(await total.inputValue())) await total.fill('13.00');
-  await page.screenshot({ path: testInfo.outputPath('3-review.png'), fullPage: true });
+  await screenshot('3-review.png');
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByText(/Confirmed\. It can't be changed/)).toBeVisible();
@@ -43,7 +48,7 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
 
   await page.getByRole('link', { name: 'Receipts', exact: true }).click();
   await expect(page.locator('.badge.confirmed')).toHaveText('Confirmed');
-  await page.screenshot({ path: testInfo.outputPath('4-archive.png'), fullPage: true });
+  await screenshot('4-archive.png');
 
   expect(state.blocked, 'requests to other origins').toEqual([]);
   expect(state.cspViolations, 'CSP violations').toEqual([]);

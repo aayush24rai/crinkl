@@ -46,6 +46,21 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # Linux WebKit doesn't use Apple's JPEG encoder, so Safari's own Exif segment
+      # is covered by the unit tests (src/photo/photo.test.ts), not here. HEIC specs
+      # need macOS sips and skip on Linux.
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Playwright (chromium, webkit, iphone) against a mocked Supabase
+        env:
+          VITE_SUPABASE_URL: https://pilot-e2e.supabase.co
+          VITE_SUPABASE_ANON_KEY: e2e-anon
+        run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: web/test-results/
+          retention-days: 7
 
   # Backs up the pre-commit data-file block (images, PDFs, statements,
   # spreadsheets, archives), which `git commit --no-verify` skips. Plain shell
