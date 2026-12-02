@@ -30,13 +30,13 @@ const sample = `
   Springfield, ST 00000
   (555) 010-0100
   11/20/2026  14:02
-  Hammer            12.99
-  Nails              4.50
-  SUBTOTAL          17.49
-  TAX                1.40
-  TOTAL             18.89
+  Hammer            8.99
+  Nails              3.38
+  SUBTOTAL          12.37
+  TAX                0.96
+  TOTAL             13.33
   CASH              20.00
-  CHANGE             1.11
+  CHANGE             6.67
 `;
 
 describe('parseReceipt', () => {
@@ -44,7 +44,7 @@ describe('parseReceipt', () => {
     expect(parseReceipt(sample, TODAY)).toEqual({
       vendor: 'SAMPLE HARDWARE CO',
       receipt_date: '2026-11-20',
-      total_cents: 1889,
+      total_cents: 1333,
       payment_method: 'cash',
       card_brand: null,
       card_last4: null,
@@ -74,7 +74,7 @@ describe('parseTotal', () => {
     expect(parseTotal(['Coffee 3.50', 'Bagel 2.25', 'Paid 5.75'])).toBe(575);
   });
   test('a zero balance due after payment is not the total', () => {
-    expect(parseTotal(['TOTAL 18.89', 'VISA 18.89', 'BALANCE DUE 0.00'])).toBe(1889);
+    expect(parseTotal(['TOTAL 13.33', 'VISA 13.33', 'BALANCE DUE 0.00'])).toBe(1333);
   });
   test('a dotted date is not an amount', () => {
     expect(parseTotal(['11.20.2026', 'Coffee 3.50'])).toBe(350);
@@ -128,7 +128,7 @@ describe('parsePayment', () => {
 
   test('CASH, CREDIT and DEBIT choose the method', () => {
     expect(method('CASH 20.00')).toBe('cash');
-    expect(method('Credit 18.89')).toBe('credit_card');
+    expect(method('Credit 13.33')).toBe('credit_card');
     expect(method('DEBIT SALE')).toBe('debit_card');
   });
 
@@ -204,27 +204,27 @@ describe('reported failures', () => {
     expect(parseOcr(ocr('Eeiaw@31 Rnmm@28', 'TOTAL 5.00'), TODAY).fields.vendor).toBeNull();
   });
 
-  test('a clear 11/24/26 is read as 2026-11-24', () => {
-    expect(parseReceipt('SAMPLE CAFE\n11/24/26 09:14\nTOTAL 5.00', TODAY).receipt_date).toBe('2026-11-24');
+  test('a clear 11/17/26 is read as 2026-11-17', () => {
+    expect(parseReceipt('SAMPLE CAFE\n11/17/26 08:42\nTOTAL 5.00', TODAY).receipt_date).toBe('2026-11-17');
   });
 
   test('an unsure date is prefilled and marked; a very unsure one is left empty', () => {
-    const unsure = parseOcr(ocr('SAMPLE CAFE', '01/24/26@62 09:14'), TODAY);
-    expect(unsure.fields.receipt_date).toBe('2026-01-24');
+    const unsure = parseOcr(ocr('SAMPLE CAFE', '01/17/26@62 08:42'), TODAY);
+    expect(unsure.fields.receipt_date).toBe('2026-01-17');
     expect(unsure.check).toEqual(['receipt_date']);
-    const garbled = parseOcr(ocr('SAMPLE CAFE', '01/24/26@40 09:14'), TODAY);
+    const garbled = parseOcr(ocr('SAMPLE CAFE', '01/17/26@40 08:42'), TODAY);
     expect(garbled.fields.receipt_date).toBeNull();
     expect(garbled.check).toEqual([]);
   });
 
   test('the total, not the subtotal', () => {
-    const r = parseOcr(ocr('SAMPLE MARKET', 'SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL 18.89', 'AMEX TEND 18.89'), TODAY);
-    expect(r.fields.total_cents).toBe(1889);
+    const r = parseOcr(ocr('SAMPLE MARKET', 'SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL 13.33', 'AMEX TEND 13.33'), TODAY);
+    expect(r.fields.total_cents).toBe(1333);
     expect(r.check).not.toContain('total_cents');
   });
 
   test('AMERICAN EXPRESS 1234, printed unmasked, gives the brand, last 4 and credit card', () => {
-    expect(parsePayment(['AMERICAN EXPRESS 1234', 'TOTAL 18.89'])).toEqual({
+    expect(parsePayment(['AMERICAN EXPRESS 1234', 'TOTAL 13.33'])).toEqual({
       payment_method: 'credit_card',
       card_brand: 'amex',
       card_last4: '1234',
@@ -244,19 +244,20 @@ describe('total lines', () => {
     expect(parseTotal(['AMOUNT DUE 9.00', 'TOTAL SAVINGS 3.00'])).toBe(900);
   });
   test('subtotal in any spelling, tax, tendered and change are never the total', () => {
-    expect(parseTotal(['SUB TOTAL 10.00', 'SUB-TOTAL 10.00', 'TAX 0.80', 'TENDERED 20.00', 'CHANGE 9.20'])).toBeNull();
+    // No total line: subtotal + tax (2026-12-01), never the subtotal, tendered or change amount.
+    expect(parseTotal(['SUB TOTAL 10.00', 'SUB-TOTAL 10.00', 'TAX 0.80', 'TENDERED 20.00', 'CHANGE 9.20'])).toBe(1080);
     expect(parseTotal(['Item 3.00', 'CASH TEND 20.00', 'CHANGE DUE 17.00'])).toBe(300);
   });
   test('a total label with its amount on the next line', () => {
-    expect(parseTotal(['SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL', '$18.89'])).toBe(1889);
+    expect(parseTotal(['SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL', '$13.33'])).toBe(1333);
   });
   test('a total that is really the subtotal is replaced by subtotal + tax when that is printed', () => {
-    const r = parseOcr(ocr('SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL 17.49', 'VISA SALE 18.89'), TODAY);
-    expect(r.fields.total_cents).toBe(1889);
+    const r = parseOcr(ocr('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL 12.37', 'VISA SALE 13.33'), TODAY);
+    expect(r.fields.total_cents).toBe(1333);
     expect(r.check).toContain('total_cents');
   });
   test('numbers that do not add up keep the total and mark it', () => {
-    const r = parseOcr(ocr('SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL 19.99'), TODAY);
+    const r = parseOcr(ocr('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL 19.99'), TODAY);
     expect(r.fields.total_cents).toBe(1999);
     expect(r.check).toContain('total_cents');
   });
@@ -266,7 +267,7 @@ describe('total lines', () => {
     expect(r.check).toContain('total_cents');
   });
   test('a low-confidence total amount is left empty', () => {
-    expect(parseOcr(ocr('TOTAL 18.89@45'), TODAY).fields.total_cents).toBeNull();
+    expect(parseOcr(ocr('TOTAL 13.33@45'), TODAY).fields.total_cents).toBeNull();
   });
 });
 
@@ -279,7 +280,7 @@ describe('card after a brand, tender lines, Amex', () => {
     expect(last4('AMEX 0000')).toBe('0000');
     expect(last4('VISA 1234')).toBe('1234');
     expect(last4('VISA: 1234')).toBe('1234');
-    expect(last4('MASTERCARD #9999 18.89')).toBe('9999');
+    expect(last4('MASTERCARD #9999 13.33')).toBe('9999');
   });
 
   test('never from a full card number, an amount, a date or 5 digits', () => {
@@ -295,12 +296,12 @@ describe('card after a brand, tender lines, Amex', () => {
     expect(last4('VISA 9999 - 9999 - 9999 - 9999')).toBeNull();
     expect(last4('VISA 9999\u00a09999 9999 9999')).toBeNull();
     // A word after the 4 digits is fine.
-    expect(last4('AMEX 1234 TEND 18.89')).toBe('1234');
+    expect(last4('AMEX 1234 TEND 13.33')).toBe('1234');
     expect(last4('VISAGE 1234')).toBeNull();
   });
 
   test('Amex alone means credit card', () => {
-    expect(method('AMEX TEND 18.89')).toBe('credit_card');
+    expect(method('AMEX TEND 13.33')).toBe('credit_card');
     expect(method('AMEX', 'CREDIT')).toBe('credit_card');
   });
 
@@ -318,13 +319,13 @@ describe('card after a brand, tender lines, Amex', () => {
   });
 
   test('the tender line brand wins over a "we accept" footer', () => {
-    expect(brand('VISA SALE 18.89', 'WE ACCEPT VISA MASTERCARD AMEX DISCOVER')).toBe('visa');
+    expect(brand('VISA SALE 13.33', 'WE ACCEPT VISA MASTERCARD AMEX DISCOVER')).toBe('visa');
     expect(brand('MC **9999', 'WE ACCEPT VISA MC AMEX')).toBe('mastercard');
     expect(brand('WE ACCEPT VISA MASTERCARD')).toBeNull();
   });
 
   test('a visa without a method word still leaves the method empty', () => {
-    expect(method('VISA SALE 18.89')).toBeNull();
+    expect(method('VISA SALE 13.33')).toBeNull();
   });
 });
 
@@ -365,7 +366,7 @@ describe('review cases', () => {
     expect(parseOcr(ocr('Wea@20 Rrm@25', 'SAMPLE HARDWARE', 'TOTAL 5.00'), TODAY).fields.vendor).toBe('SAMPLE HARDWARE');
   });
   test('a "thank you for your purchase, we accept …" footer does not hide the tender brand', () => {
-    expect(parsePayment(['AMEX TEND 18.89', 'THANK YOU FOR YOUR PURCHASE WE ACCEPT VISA MC AMEX DISCOVER'])).toEqual({
+    expect(parsePayment(['AMEX TEND 13.33', 'THANK YOU FOR YOUR PURCHASE WE ACCEPT VISA MC AMEX DISCOVER'])).toEqual({
       payment_method: 'credit_card',
       card_brand: 'amex',
       card_last4: null,
@@ -392,5 +393,192 @@ describe('review cases', () => {
   });
   test('a misread too unsure to prefill does not cancel a clear last 4', () => {
     expect(parseOcr(ocr('VISA **1234', 'VISA **1284@30'), TODAY).fields.card_last4).toBe('1234');
+  });
+});
+
+// Synthetic lines for the parser fixes of 2026-12-01 (OCR damage on photographed receipts).
+describe('OCR damage', () => {
+  const total = (...lines: string[]) => parseOcr(ocr(...lines), TODAY);
+
+  test('a cut-short AMERICAN EXPRES is Amex, with its last 4 and credit card', () => {
+    expect(parsePayment(['AMERICAN EXPRES 13.33'])).toEqual({
+      payment_method: 'credit_card',
+      card_brand: 'amex',
+      card_last4: null,
+    });
+    expect(parsePayment(['American Expres 1234']).card_last4).toBe('1234');
+    expect(parsePayment(['AMERICAN EXPRESSWAY DINER']).card_brand).toBeNull();
+  });
+
+  test('subtotal lines, damaged or not, are never the total', () => {
+    for (const sub of ['SUBTOTAL', 'SUB TOTAL', 'SUB-TOTAL', 'ubtotal', 'Sub otal', 'ub otal']) {
+      expect(parseTotal([`${sub} 12.37`, 'TAX 0.96', 'TOTAL 13.33'])).toBe(1333);
+      expect(parseTotal([`${sub} 12.37`])).toBeNull();
+    }
+  });
+
+  test('a receipt with only a subtotal leaves the total empty, never the subtotal or an item', () => {
+    expect(total('SAMPLE SHOP', 'SUBTOTAL 12.37').fields.total_cents).toBeNull();
+    expect(total('SAMPLE SHOP', 'Item 8.99', 'Item 3.38', 'SUBTOTAL 12.37').fields.total_cents).toBeNull();
+  });
+
+  test('a subtotal and a tax with no total line give their sum, marked', () => {
+    const r = total('SAMPLE SHOP', 'Item 8.99', 'Item 3.38', 'SUBTOTAL 12.37', 'TAX 0.96');
+    expect(r.fields.total_cents).toBe(1333);
+    expect(r.check).toContain('total_cents');
+  });
+
+  test('a subtotal or tax with its amount on the next line counts the same', () => {
+    expect(total('Item 8.99', 'Item 3.38', 'SUBTOTAL', '12.37').fields.total_cents).toBeNull();
+    const r = total('Item 8.99', 'Item 3.38', 'SUBTOTAL', '12.37', 'TAX', '0.96');
+    expect(r.fields.total_cents).toBe(1333);
+    expect(r.check).toContain('total_cents');
+    const balanced = total('SUBTOTAL', '12.37', 'TAX', '0.96', 'TOTAL', '13.33');
+    expect(balanced.fields.total_cents).toBe(1333);
+    expect(balanced.check).not.toContain('total_cents');
+  });
+
+  test('only a bare tax or tip label takes the next line as its amount', () => {
+    // "NO TAX", "SALES TAX INCLUDED": the next line is not a tax amount.
+    expect(total('SUBTOTAL 12.37', 'NO TAX', '12.37').fields.total_cents).toBeNull();
+    expect(total('SUBTOTAL 12.37', 'SALES TAX INCLUDED', '13.33').fields.total_cents).toBeNull();
+    // A suggested-tip footer is not a tip, so the total still adds up.
+    const footer = total('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL 13.33', 'SUGGESTED GRATUITY', '18% 2.40', '20% 2.67');
+    expect(footer.fields.total_cents).toBe(1333);
+    expect(footer.check).not.toContain('total_cents');
+    const tip = total('SUBTOTAL 12.37', 'TAX 0.96', 'TIP:', '2.00', 'TOTAL 15.33');
+    expect(tip.fields.total_cents).toBe(1533);
+    expect(tip.check).not.toContain('total_cents');
+  });
+
+  test('TOTAL TAX, TOTAL SAVINGS and TOTAL ITEMS are not the total', () => {
+    expect(parseTotal(['TOTAL 13.33', 'TOTAL TAX 0.96', 'TOTAL SAVINGS 2.00', 'TOTAL ITEMS 3.00'])).toBe(1333);
+    // Damaged, too: set aside before a damaged label can count as the total.
+    expect(parseTotal(['TOTAL 13.33', 'Iotal ITEMS 3.00', '[otal ITEMS 2.00'])).toBe(1333);
+  });
+
+  test('a damaged "otal TAX" line is not counted as a tax, like TOTAL TAX', () => {
+    const r = total('SUBTOTAL 12.37', 'TAX 0.96', 'otal TAX 0.96', 'TOTAL 13.33');
+    expect(r.fields.total_cents).toBe(1333);
+    expect(r.check).not.toContain('total_cents');
+  });
+
+  test('a Total that lost its first letter counts as the first word of its line', () => {
+    for (const label of ['otal', '[otal', 'fotal', 'lotal']) {
+      const r = total('SUBTOTAL 12.37', 'TAX 0.96', `${label} 13.33`);
+      expect(r.fields.total_cents).toBe(1333);
+      expect(r.check).not.toContain('total_cents');
+    }
+  });
+
+  test('a damaged-label total stays marked unless subtotal + tax gives the same amount', () => {
+    // High confidence alone doesn't clear the mark.
+    const alone = total('Coffee 3.50', 'otal 3.50@96');
+    expect(alone.fields.total_cents).toBe(350);
+    expect(alone.check).toContain('total_cents');
+    const off = total('SUBTOTAL 12.37', 'TAX 0.96', 'otal 19.99');
+    expect(off.fields.total_cents).toBe(1999);
+    expect(off.check).toContain('total_cents');
+  });
+
+  test('a damaged label after another word, or with two junk characters, is not a total line', () => {
+    for (const line of ['ITEM otal 3.50', '[[otal 3.50']) {
+      // As a total line it would add up and be unmarked; as no total line, the sum is marked.
+      expect(total('SUBTOTAL 3.00', 'TAX 0.50', line).check).toContain('total_cents');
+    }
+  });
+
+  test('amounts are added in whole cents: no float rounding misses', () => {
+    // As floats, 0.10 + 0.20, 12.37 + 0.96, 1.15 × 100 and 4.35 × 100 are all a hair off.
+    for (const [sub, tax, sum] of [
+      ['0.10', '0.20', '0.30'],
+      ['12.37', '0.96', '13.33'],
+      ['1.15', '0.10', '1.25'],
+      ['4.35', '0.35', '4.70'],
+    ]) {
+      const r = total(`SUBTOTAL ${sub}`, `TAX ${tax}`, `TOTAL ${sum}`);
+      expect(r.fields.total_cents).toBe(Math.round(Number(sum) * 100));
+      expect(r.check).not.toContain('total_cents');
+    }
+  });
+
+  test('of several totals, the one that adds up wins, then the latest', () => {
+    const r = total('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL 13.33', 'TOTAL 20.00');
+    expect(r.fields.total_cents).toBe(1333);
+    expect(r.check).not.toContain('total_cents');
+    expect(parseTotal(['TOTAL 10.00', 'TOTAL 12.00'])).toBe(1200);
+  });
+
+  test('a total with a "$" read as "5" is fixed when the fix adds up, and marked', () => {
+    const r = total('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL 513.33');
+    expect(r.fields.total_cents).toBe(1333);
+    expect(r.check).toContain('total_cents');
+  });
+
+  test('a tax with a "$" read as "5" keeps the total over an unrelated printed sum, marked', () => {
+    // Without the fix, 12.37 + 50.96 = 63.33 is printed below and would replace the total.
+    const r = total('SUBTOTAL 12.37', 'TAX 50.96', 'TOTAL 13.33', 'CASH 63.33');
+    expect(r.fields.total_cents).toBe(1333);
+    expect(r.check).toContain('total_cents');
+  });
+
+  test('no "5" fix when a "$" is already there or the fix does not add up', () => {
+    const dollar = total('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL $513.33');
+    expect(dollar.fields.total_cents).toBe(51333);
+    expect(dollar.check).toContain('total_cents');
+    const off = total('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL 519.99');
+    expect(off.fields.total_cents).toBe(51999);
+    expect(off.check).toContain('total_cents');
+    // A "$" OCR split off as its own word is still a "$".
+    expect(total('SUBTOTAL 12.37', 'TAX 0.96', 'TOTAL $ 513.33').fields.total_cents).toBe(51333);
+  });
+
+  test('a date that starts mid-word, or right after a symbol OCR uses for a "1", is not read', () => {
+    for (const text of ['{1/17/26 08:42', '}1/17/26', ']1/17/26', '!1/17/26', 'x11/17/2026', 'A2026-11-20']) {
+      expect(findDate(text)).toBeNull();
+    }
+    expect(parseReceipt('SAMPLE CAFE\n{1/17/26 08:42\nTOTAL 5.00', TODAY).receipt_date).toBeNull();
+  });
+
+  test('a date right after "[" or "|" is read and marked (owner, 2026-12-01)', () => {
+    for (const [line, iso] of [
+      ['[11/17/2026]', '2026-11-17'],
+      ['|11/17/2026|', '2026-11-17'],
+      ['|1/17/26', '2026-01-17'], // maybe a misread 11/17/26: staff check it
+      ['[2026-11-20]', '2026-11-20'],
+    ]) {
+      const r = parseOcr(ocr('SAMPLE CAFE', line!, 'TOTAL 5.00'), TODAY);
+      expect(r.fields.receipt_date).toBe(iso);
+      expect(r.check).toContain('receipt_date');
+    }
+    // Other punctuation is not marked on its own.
+    expect(parseOcr(ocr('SAMPLE CAFE', '#11/17/2026', 'TOTAL 5.00'), TODAY).check).not.toContain('receipt_date');
+  });
+
+  test('a date after a space or punctuation is read, and a later date on the line still counts', () => {
+    for (const text of [
+      'DATE: 11/17/26',
+      'DATE:11/17/2026',
+      '(11/17/2026)',
+      'TUE,11/17/26',
+      'DATE-11/17/26',
+      'DATE.11/17/26',
+      '#11/17/2026',
+      '*11/17/2026',
+    ]) {
+      expect(findDate(text)).toBe('2026-11-17');
+    }
+    expect(findDate('Tue,Nov 17, 2026')).toBe('2026-11-17');
+    expect(parseReceipt('SAMPLE CAFE\n{1/17/26 11/20/2026', TODAY).receipt_date).toBe('2026-11-20');
+  });
+
+  test('a vendor line is scored by its median word, not its lowest', () => {
+    const r = total('SAMPLE@40 HARDWARE@95 CO@95', 'TOTAL 5.00');
+    expect(r.fields.vendor).toBe('SAMPLE HARDWARE CO');
+    expect(r.check).not.toContain('vendor');
+    // One sure word can't carry a garbled line.
+    expect(total('Xqv@20 Rrw@30 CAFE@96', 'SAMPLE BOOKS', 'TOTAL 5.00').fields.vendor).toBe('SAMPLE BOOKS');
+    // An even count takes the lower middle word: one sure word can't vouch for one unsure word.
+    expect(total('SAMPLE@30 CAFE@95', 'OTHER STORE', 'TOTAL 5.00').fields.vendor).toBe('OTHER STORE');
   });
 });
