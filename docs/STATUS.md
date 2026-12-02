@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-01 (owner docs: payment fields contract, hosted setup). Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-01 (payment fields merged and applied; CI Playwright container, Dependabot version updates). Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -13,8 +13,9 @@ This is the single place to answer "where are we, and what's next?" Details live
   - The pilot database (#10): tables, RLS, grants, the receipts bucket, the audit trigger, and pgTAP tests.
   - The pilot web app (#11): sign-in with TOTP, first login, clients, capture, OCR prefill, review, and the archive.
   - The Safari photo fix (#12): photos upload in Safari and on iPhones, including HEIC.
-- **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date).
-- **Decided, not built:** payment fields on receipts (method, card brand, card last 4), owner decision 2026-12-01, in the [pilot contract](tasks/2026-11-29-pilot-contracts.md#payment-fields).
+  - Payment fields (#16, #15): method, card brand and card last 4 on receipts. #16 is the migration (columns, checks, backfill of confirmed rows to `unknown`, index, grants) and 47 pgTAP tests; #15 is the review screen, OCR prefill, in-memory card hints and archive filters.
+- **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date). The payment-fields migration (#16) was applied by hand on 2026-12-01.
+- **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout.
 - **Current goal:** a managed-services **pilot** for the firm by Tue 2026-12-01, decided 2026-11-29 ([journal](journal/2026-11-29.md)). The stack is [ADR 0015](decisions/0015-pilot-stack.md) (#8). The data and RLS contract is [docs/tasks/2026-11-29-pilot-contracts.md](tasks/2026-11-29-pilot-contracts.md) (#9).
 
 ## Merged PRs
@@ -33,6 +34,9 @@ This is the single place to answer "where are we, and what's next?" Details live
 | crinkl #10 | Pilot database: tables, RLS, grants, receipts bucket, audit trigger, pgTAP tests |
 | crinkl #11 | Pilot web app: sign-in with TOTP, first login, clients, capture, OCR prefill, review, archive |
 | crinkl #12 | Safari photo fix: strip encoder metadata, iOS-safe decode of large photos, HEIC; Playwright in Chromium and WebKit in CI |
+| crinkl #14 | Owner docs: contract amendments for #10 and payment fields, hosted setup, follow-ups |
+| crinkl #16 | Payment fields (api): migration, checks, backfill, index, grants, pgTAP tests |
+| crinkl #15 | Payment fields (web): review screen, OCR prefill, archive filters |
 | agent-setup #1 | Commit and PR attribution off; incremental reviewers |
 
 ## Next steps, in order
@@ -48,9 +52,11 @@ This is the single place to answer "where are we, and what's next?" Details live
 6. ✅ **Finish the pilot:** browser OCR prefill (Tesseract.js) plus manual entry (#11), deploy, a no-walkthrough usability test, one security review. Inviting the firm is now step 10.
 7. ✅ **Real-iPhone check after #12** (2026-12-01): Safari upload, OCR, confirm and lock work. OCR misread the date, fixed by hand (follow-up below).
 8. ✅ **Owner docs catch-up** ([spec](tasks/2026-12-01-payment-fields-docs.md)): the contract records #10's four departures and the payment fields; manual-config records the hosted migration, the dashboard checklist and Cloudflare Pages; the lanes' work is in the 2026-11-29 journal.
-9. **Payment fields** ([contract](tasks/2026-11-29-pilot-contracts.md#payment-fields)), via `tools/lane-session.sh`:
+9. ✅ **Payment fields** ([contract](tasks/2026-11-29-pilot-contracts.md#payment-fields)), via `tools/lane-session.sh`:
    - **api** first: the migration (columns, checks, backfill of confirmed rows to `unknown`, index, grants) and pgTAP tests. The owner applies it to `crinkl-pilot` after merge.
    - **web** in parallel, once the api lane has started, against the contract's hand-written types: review-screen fields, OCR prefill of method, brand and last 4, archive filters.
+   - ✅ #16 and #15 merged; the migration applied to `crinkl-pilot` on 2026-12-01.
+   - **Next, web lane:** the two prefill rules added to the contract on 2026-12-01 (last 4 right after a brand name; `AMEX` or `AMERICAN EXPRESS` → `credit_card` unless `DEBIT`), with synthetic unit tests.
 10. **Onboard the firm** with witnessed TOTP enrollment (staff onboarding in the [pilot contract](tasks/2026-11-29-pilot-contracts.md)).
 
 ## Pilot scope
@@ -67,7 +73,13 @@ This is the single place to answer "where are we, and what's next?" Details live
 - **ADR 0012:** widen it from LLMs to all outside data processors (the brief already states the rule).
 - **Upload:** EXIF/GPS stripping is decided for the pilot (ADR 0015). ADR 0007's "original never touched" and ADR 0005 are revisited before the MVP.
 - **ADR 0010:** its lane table still says api is `api/` from Phase 5, web from Phase 6, and `lanes.yaml`. Add a note pointing to `lanes.toml` and ADR 0015.
-- **Phase 0.2 gaps:** the dependency-review CI job and Dependabot version updates are not set up.
+- **Phase 0.2 gaps:** the dependency-review CI job is not set up. Dependabot version updates are set up (2026-12-01).
+- **Dependabot:** revisit the open Dependabot alerts after 2026-12-13. After the CI PR merges, check the Dependabot tab for config errors, and that security updates still open for the Playwright packages (version updates for them are ignored and bumped by hand with the CI image digest).
+- **CI image:** Dependabot doesn't update `container.image` in `.github/workflows/ci.yml`. Bump the Playwright image tag and digest by hand whenever `@playwright/test` changes, and at least each quarter.
+- **OCR prefill hardening (web lane, propose to the owner):** prefer a masked last 4 over a brand-adjacent one, and reject a brand-adjacent match when OCR wraps a card number onto the next line (for example `DISCOVER 6011` with the rest of the number on the next line). Add synthetic tests.
+- **Pilot firm notes** (2026-12-01): staff use iPhones; receipts are a mix of cash and card; expect hundreds of receipts. They upload from Chrome and Edge on computers.
+- **From #16 (security reviewer, low):** check that `log_parameter_max_length_on_error` is 0 on the hosted project, so a rejected write in the SQL Editor doesn't log row values.
+- **From #15, owner decisions still open:** card last 4 in the archive URL (`?last4=`, like `?vendor=`), and clearing in-memory card hints on sign-out.
 - **Stale text outside the docs PR:** `README.md` still calls `api/` the FastAPI backend; `src/crinkl/CLAUDE.md` and `evals/CLAUDE.md` don't list `supabase/` among denied paths.
 - **Task specs:** every lane can edit `docs/tasks/**`, including other lanes' specs and their status lines.
 - **CLAUDE.md Conventions** says to run `pre-commit install` once per worktree; manual-config says never to run it inside a worktree. Reconcile.
@@ -79,7 +91,7 @@ This is the single place to answer "where are we, and what's next?" Details live
 - **Bot token:** renew crinkl-bot's token by 2026-12-27.
 - **typescript-eslint:** bump `web/` from 8.72.2 to 8.74.0 or later once 8.74.0 is 14 days old. It fixes a moderate `minimatch` advisory in this dev-only lint tool (accepted for now; it reads only our own config).
 - **MVP backlog from the pilot** (details in the [roadmap](roadmap.md)):
-  - HEIC in Chromium desktop browsers: needs a self-hosted decoder (owner dependency decision, 14-day rule, license check). Pilot workaround: Safari on a Mac, or the iPhone camera set to "Most Compatible".
+  - **Top:** HEIC in Chromium desktop browsers, because the pilot firm uploads from Chrome and Edge on computers. Needs a self-hosted decoder (owner dependency decision, 14-day rule, license check). Pilot workaround: Safari on a Mac, or the iPhone camera set to "Most Compatible".
   - OCR date misreads: collect synthetic examples for the eval harness.
   - A per-client card list for matching (MVP).
   - Per-person staff accounts through plus-addressing on the firm's one work email, never a shared account; up to 5 staff at once.

@@ -12,7 +12,7 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 - **Advanced Security:**
   - Private vulnerability reporting: on.
   - Dependency graph and Dependabot alerts: on.
-  - Dependabot security updates and grouped security updates: on. Version updates (`dependabot.yml`): not set up.
+  - Dependabot security updates and grouped security updates: on. Version updates: set up in `.github/dependabot.yml` (2026-12-01) for npm (`web/`), uv and GitHub Actions; monthly, at most 2 open PRs per ecosystem, minor and patch grouped, a 14-day cooldown. The Playwright packages are bumped by hand with the CI image. The cooldown doesn't delay security updates.
   - Secret scanning alerts: on.
   - Push protection: _(verify)_.
   - CodeQL: default setup on.
@@ -63,7 +63,7 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
   - GraphQL: off.
   - Organization settings: the Supabase AI assistant and data sharing with AI providers off.
   - Email: "Secure email change" on, so an email change needs confirmation from both addresses (and never completes, since the pilot sends no email). Confirmed 2026-12-01.
-- **Migrations:** the #10 migration (`supabase/migrations/20261129120000_pilot_schema.sql`) was applied by hand in the hosted SQL Editor on 2026-11-29, after checking that the hosted storage schema has `storage.objects.archived_at`, `storage.objects.is_delete_marker` and `storage.buckets.versioning_status`.
+- **Migrations:** the #10 migration (`supabase/migrations/20261129120000_pilot_schema.sql`) was applied by hand in the hosted SQL Editor on 2026-11-29, after checking that the hosted storage schema has `storage.objects.archived_at`, `storage.objects.is_delete_marker` and `storage.buckets.versioning_status`. The payment-fields migration from #16 (`supabase/migrations/20261201120000_payment_fields.sql`) was applied by hand in the hosted SQL Editor on 2026-12-01.
 - **Staff accounts:** the owner creates them in the dashboard with a temporary password, marked confirmed. The pilot sends no auth emails (ADR 0015 note, 2026-11-29). The `firm_members` row is added only after the owner witnesses the TOTP enrollment and sees exactly one factor; the steps are in `docs/tasks/2026-11-29-pilot-contracts.md`.
 - The private storage bucket is created by the api lane's migration, applied by the owner.
 

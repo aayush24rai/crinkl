@@ -9,7 +9,7 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 - **0.2** ✅ Tooling and public-repo hygiene (ADR 0009):
   - Python env, ruff, pytest, pre-commit (ruff + gitleaks), GitHub Actions CI, PR template, a "Commands" section in `CLAUDE.md`.
   - Commits rewritten to the GitHub noreply email; `LICENSE` (AGPL-3.0) and `SECURITY.md` added; repo made public.
-  - Secret scanning with push protection, Dependabot, dependency review, CodeQL. *Note:* the dependency-review CI job and Dependabot version updates are not set up yet (follow-up in `docs/STATUS.md`).
+  - Secret scanning with push protection, Dependabot, dependency review, CodeQL. *Note:* Dependabot version updates are set up (2026-12-01, `.github/dependabot.yml`, 14-day cooldown); the dependency-review CI job is not yet (follow-up in `docs/STATUS.md`).
   - Branch protection on `main` requiring the CI checks.
   - *Done when:* the repo is public, CI is green on an empty test, and a direct push to `main` is rejected.
 - **0.3** Agent infrastructure (ADR 0010). *In progress:* PR A (#5: lanes, lane guard hook, lane launcher, lane `CLAUDE.md` files) and PR B (#7: `CODEOWNERS`, CI lane scope check) are merged. Remaining: the Crinkl security reviewer, the red-team run, the agent log and ADR 0013 (see `docs/STATUS.md`).
@@ -47,7 +47,7 @@ The first thing the firm uses is the **pilot**: receipt capture and an archive, 
 
 ### MVP (v0.1) backlog from the pilot
 Found while running the pilot (2026-12-01). Each is picked up in the phase named.
-- **HEIC in Chromium desktop browsers.** Chrome and Edge on desktop can't decode HEIC, so the app rejects it there. A fix needs a self-hosted decoder: an owner dependency decision, the 14-day rule, and a license check. Pilot workaround: use Safari on a Mac, or set the iPhone camera to "Most Compatible" (JPEG).
+- **HEIC in Chromium desktop browsers** (top of this backlog, 2026-12-01: the pilot firm uploads from Chrome and Edge on computers). Chrome and Edge on desktop can't decode HEIC, so the app rejects it there. A fix needs a self-hosted decoder: an owner dependency decision, the 14-day rule, and a license check. Pilot workaround: use Safari on a Mac, or set the iPhone camera to "Most Compatible" (JPEG).
 - **OCR date misreads.** The real-iPhone test misread a date (fixed by hand). Collect synthetic examples of misread dates for the eval harness (Phases 1.1 and 3.7).
 - **A per-client card list for matching.** The cards (brand and last 4) each client uses, built from confirmed receipts, so card matching can tell clients' cards apart (Phase 4.2).
 - **Per-person staff accounts.** Each staff member gets their own account through plus-addressing on the firm's one work email (for example `office+name@...`), never a shared account. Up to 5 staff at once (Phase 5.2).
