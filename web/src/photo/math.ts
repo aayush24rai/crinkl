@@ -43,6 +43,21 @@ export function cropToRect(box: CropBox, width: number, height: number) {
   return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) };
 }
 
+// iOS Safari's limit on canvas area (4096 x 4096). No canvas or decoded bitmap may
+// be larger; an iPhone photo (8064 x 6048) is about three times this.
+export const MAX_PIXELS = 4096 * 4096;
+
+// The size to decode the whole upright photo at: small enough that the cropped part
+// comes out at no more than MAX_SIDE px and the whole image stays within MAX_PIXELS.
+export function decodeSize(width: number, height: number, crop: CropBox) {
+  const rect = cropToRect(crop, width, height);
+  const scale = Math.min(1, MAX_SIDE / Math.max(rect.width, rect.height), Math.sqrt(MAX_PIXELS / (width * height)));
+  // The epsilon stops float error turning an exact 1600 into 1599; it can't push the
+  // area over MAX_PIXELS, because it only rounds up values within 1e-6 of an integer.
+  const size = (v: number) => Math.max(1, Math.floor(v * scale + 1e-6));
+  return { width: size(width), height: size(height) };
+}
+
 // Turns RGBA pixels into grayscale in place, then stretches contrast so the 2nd
 // and 98th percentiles of brightness map to black and white. Faded thermal
 // receipts become easier to read for people and for OCR.

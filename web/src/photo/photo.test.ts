@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'vitest';
-import { hasMetadataSegment, isCleanJpeg, isJpeg } from './jpeg';
-import { cropToRect, fitSize, FULL_CROP, grayscaleWithContrast, isFullCrop, MAX_SIDE, MIN_CROP, moveCorner } from './math';
+import { isCleanJpeg, isHeif, isJpeg, stripMetadata } from './jpeg';
+import {
+  cropToRect,
+  decodeSize,
+  fitSize,
+  FULL_CROP,
+  grayscaleWithContrast,
+  isFullCrop,
+  MAX_PIXELS,
+  MAX_SIDE,
+  MIN_CROP,
+  moveCorner,
+} from './math';
 
 describe('fitSize', () => {
   test('shrinks the long side to 1600 and keeps the aspect ratio', () => {
@@ -64,7 +75,6 @@ describe('EXIF guard', () => {
   test('a plain JPEG header is clean', () => {
     const bytes = new Uint8Array([...SOI, ...APP0_JFIF, ...SOS, 1, 2, 3]);
     expect(isJpeg(bytes)).toBe(true);
-    expect(hasMetadataSegment(bytes)).toBe(false);
     expect(isCleanJpeg(bytes)).toBe(true);
   });
   test('a JPEG with an APP1 Exif segment is rejected', () => {
@@ -84,5 +94,111 @@ describe('EXIF guard', () => {
   test('non-JPEG bytes are rejected', () => {
     expect(isCleanJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe(false);
     expect(isCleanJpeg(new Uint8Array([]))).toBe(false);
+  });
+});
+
+// What Safari's canvas JPEG encoder (Apple ImageIO) writes for a 64 x 64 canvas: an
+// APP1 Exif with ColorSpace and the pixel size, and an empty APP13 Photoshop block.
+const hex = (s: string) => Array.from(s.match(/../g)!, (b) => parseInt(b, 16));
+const SAFARI_APP1 = hex(
+  'ffe1004c4578696600004d4d002a00000008000187690004000000010000001a000000000003a00100030000000100010000a00200040000000100000040a0030004000000010000004000000000',
+);
+const SAFARI_APP13 = hex(
+  'ffed003850686f746f73686f7020332e30003842494d04040000000000003842494d0425000000000010d41d8cd98f00b204e9800998ecf8427e',
+);
+const DQT = [0xff, 0xdb, 0x00, 0x05, 0x00, 0x01, 0x02];
+const SOF0 = [0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x40, 0x00, 0x40, 0x01, 0x01, 0x11, 0x00];
+const IMAGE_DATA = [...SOS, 0x12, 0x34, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0xff, 0xd9];
+const APP2_ICC = [0xff, 0xe2, 0x00, 0x0e, ...Array.from('ICC_PROFILE\0', (c) => c.charCodeAt(0))];
+const COM = [0xff, 0xfe, 0x00, 0x06, 0x68, 0x69, 0x21, 0x00];
+
+describe('stripMetadata', () => {
+  test("a Safari-style JPEG loses its APP1 Exif and APP13 and then passes the guard", () => {
+    const safari = new Uint8Array([...SOI, ...APP0_JFIF, ...SAFARI_APP1, ...SAFARI_APP13, ...SOF0, ...DQT, ...IMAGE_DATA]);
+    expect(isCleanJpeg(safari)).toBe(false);
+    const clean = stripMetadata(safari)!;
+    expect([...clean]).toEqual([...SOI, ...APP0_JFIF, ...SOF0, ...DQT, ...IMAGE_DATA]);
+    expect(isCleanJpeg(clean)).toBe(true);
+  });
+  test('the image data from the start of scan on is unchanged', () => {
+    const clean = stripMetadata(new Uint8Array([...SOI, ...SAFARI_APP1, ...DQT, ...IMAGE_DATA]))!;
+    expect([...clean.subarray(clean.length - IMAGE_DATA.length)]).toEqual(IMAGE_DATA);
+  });
+  test('ICC (APP2), APP13 and comments are stripped too; APP0 and the tables stay', () => {
+    const bytes = new Uint8Array([...SOI, ...APP0_JFIF, ...APP2_ICC, ...COM, ...SAFARI_APP13, ...DQT, ...IMAGE_DATA]);
+    expect([...stripMetadata(bytes)!]).toEqual([...SOI, ...APP0_JFIF, ...DQT, ...IMAGE_DATA]);
+  });
+  test('a clean JPEG comes out unchanged', () => {
+    const bytes = new Uint8Array([...SOI, ...APP0_JFIF, ...DQT, ...IMAGE_DATA]);
+    expect([...stripMetadata(bytes)!]).toEqual([...bytes]);
+  });
+  test('a header that cannot be walked returns null (fails closed)', () => {
+    // APP0 length lands on a non-marker byte, hiding a later APP1.
+    expect(stripMetadata(new Uint8Array([...SOI, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0x12, ...APP1_EXIF, ...SOS]))).toBeNull();
+    // Truncated before the start of scan, or a segment running past the end.
+    expect(stripMetadata(new Uint8Array([...SOI, ...APP0_JFIF]))).toBeNull();
+    expect(stripMetadata(new Uint8Array([...SOI, 0xff, 0xe1, 0x40, 0x00, 0x45, 0x78]))).toBeNull();
+    expect(stripMetadata(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
+    // A marker without a length (TEM, RSTn, SOI, EOI) before the start of scan.
+    for (const marker of [0x01, 0xd0, 0xd7, 0xd8, 0xd9]) {
+      const bytes = new Uint8Array([...SOI, ...APP0_JFIF, 0xff, marker, ...APP1_EXIF, ...DQT, ...IMAGE_DATA]);
+      expect(stripMetadata(bytes)).toBeNull();
+      expect(isCleanJpeg(bytes)).toBe(false);
+    }
+  });
+});
+
+describe('strict guard', () => {
+  test.each([
+    ['APP2 ICC', APP2_ICC],
+    ['APP13', SAFARI_APP13],
+    ['COM', COM],
+  ])('rejects a JPEG that still has %s', (_name, segment) => {
+    expect(isCleanJpeg(new Uint8Array([...SOI, ...APP0_JFIF, ...segment, ...DQT, ...IMAGE_DATA]))).toBe(false);
+  });
+  test('rejects the Exif identifier hidden inside an allowed header segment', () => {
+    const app0WithExif = [0xff, 0xe0, 0x00, 0x08, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00];
+    expect(isCleanJpeg(new Uint8Array([...SOI, ...app0WithExif, ...DQT, ...IMAGE_DATA]))).toBe(false);
+  });
+});
+
+describe('decodeSize', () => {
+  test('an iPhone photo is decoded small enough for the 1600 px output and within the pixel limit', () => {
+    const size = decodeSize(8064, 6048, FULL_CROP);
+    expect(size).toEqual({ width: 1600, height: 1200 });
+  });
+  test('a tight crop keeps more pixels but never more than the limit', () => {
+    const size = decodeSize(8064, 6048, { left: 0.4, top: 0.4, right: 0.5, bottom: 0.5 });
+    expect(size.width * size.height).toBeLessThanOrEqual(MAX_PIXELS);
+    expect(size.width / size.height).toBeCloseTo(8064 / 6048, 2);
+    expect(size.width).toBeGreaterThan(1600);
+  });
+  test('the long side comes out at exactly 1600, not 1599 from float error', () => {
+    for (const w of [2156, 2178, 2239]) expect(decodeSize(w, 1000, FULL_CROP).width).toBe(1600);
+  });
+  test('a small photo is decoded at full size', () => {
+    expect(decodeSize(900, 1200, FULL_CROP)).toEqual({ width: 900, height: 1200 });
+  });
+  test('stays within the limit for any size and crop', () => {
+    for (const [w, h] of [[8064, 6048], [6048, 8064], [12000, 9000], [50000, 1], [1, 1]] as const) {
+      for (const crop of [FULL_CROP, { left: 0, top: 0, right: 0.05, bottom: 0.05 }]) {
+        const s = decodeSize(w, h, crop);
+        expect(s.width * s.height).toBeLessThanOrEqual(MAX_PIXELS);
+        expect(Math.min(s.width, s.height)).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe('isHeif', () => {
+  const ftyp = (brand: string) => new Uint8Array([0, 0, 0, 0x18, ...Array.from(`ftyp${brand}`, (c) => c.charCodeAt(0)), 0, 0, 0, 0]);
+  test('recognises the HEIF brands phones write', () => {
+    for (const brand of ['heic', 'heix', 'mif1']) expect(isHeif(ftyp(brand))).toBe(true);
+  });
+  test('rejects other files', () => {
+    expect(isHeif(ftyp('isom'))).toBe(false); // an MP4
+    expect(isHeif(new Uint8Array([...SOI, ...APP0_JFIF]))).toBe(false);
+    expect(isHeif(new TextEncoder().encode('not an image the browser can decode'))).toBe(false);
+    expect(isHeif(new Uint8Array([]))).toBe(false);
   });
 });

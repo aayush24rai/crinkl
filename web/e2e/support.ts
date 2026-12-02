@@ -2,7 +2,9 @@
 // real project is contacted. The build must use the same fake origin:
 //   VITE_SUPABASE_URL=https://pilot-e2e.supabase.co VITE_SUPABASE_ANON_KEY=e2e-anon npm run test:e2e
 import { expect, type BrowserContext, type Page, type Request, type Route } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 export const APP_ORIGIN = 'http://localhost:4173';
@@ -67,7 +69,8 @@ export type MockState = {
   blocked: string[]; // requests to any origin other than the app and Supabase
   receipts: Row[];
   objects: Map<string, Buffer>;
-  uploads: { path: string; body: Buffer }[];
+  uploads: { path: string; body: Buffer; file: Buffer }[]; // body: the request as the browser exposes it; file: the uploaded image
+  files: Map<string, Buffer>; // uploaded files by request URL, recorded in the page
   signedExpiries: number[];
   writes: string[]; // "insert receipts", "upload", ...
   cspViolations: string[];
@@ -171,8 +174,13 @@ async function handleSupabase(route: Route, req: Request, state: MockState) {
   if (path.startsWith('/storage/v1/object/receipts/') && method === 'POST') {
     const objectPath = decodeURIComponent(path.slice('/storage/v1/object/receipts/'.length));
     const body = req.postDataBuffer() ?? Buffer.alloc(0);
-    state.uploads.push({ path: objectPath, body });
-    state.objects.set(objectPath, jpegFromMultipart(body));
+    const file = state.files.get(req.url());
+    if (!file) return reply({ message: 'e2e mock: upload with no recorded file' }, 500);
+    // Where the browser does expose the file part (Chromium), it must be the recorded file.
+    const inBody = jpegFromMultipart(body);
+    if (inBody.length > 0 && !inBody.equals(file)) return reply({ message: 'e2e mock: recorded file differs' }, 500);
+    state.uploads.push({ path: objectPath, body, file });
+    state.objects.set(objectPath, file);
     state.writes.push('upload');
     return reply({ Key: `receipts/${objectPath}`, Id: 'object-e2e' });
   }
@@ -215,16 +223,41 @@ export async function mockSupabase(context: BrowserContext): Promise<MockState> 
     receipts: [],
     objects: new Map(),
     uploads: [],
+    files: new Map(),
     signedExpiries: [],
     writes: [],
     cspViolations: [],
   };
   const csp = productionCsp();
+  // WebKit leaves file parts out of a request's post data, so the page hands each
+  // FormData file to the test just before fetch sends it. Test-only; the app is unchanged.
+  await context.exposeBinding('__e2eRecordFile', (_source, url: string, base64: string) => {
+    state.files.set(url, Buffer.from(base64, 'base64'));
+  });
+  await context.addInitScript(() => {
+    const record = (window as unknown as { __e2eRecordFile: (url: string, base64: string) => Promise<void> }).__e2eRecordFile;
+    const toBase64 = (blob: Blob) =>
+      new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve((reader.result as string).split(',')[1] ?? '');
+        reader.readAsDataURL(blob);
+      });
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (init?.body instanceof FormData) {
+        const url = input instanceof Request ? input.url : String(input);
+        for (const value of init.body.values()) if (value instanceof Blob) await record(url, await toBase64(value));
+      }
+      return send(input, init);
+    };
+  });
   context.on('request', (req) => state.requests.push(req.url()));
   context.on('console', (msg) => {
     if (msg.text().includes('Content Security Policy')) state.cspViolations.push(msg.text());
   });
   await context.route('**/*', async (route, req) => {
+    // WebKit also routes the page's own blob: and data: URLs; they never leave the browser.
+    if (!/^https?:/.test(req.url())) return route.continue();
     const origin = new URL(req.url()).origin;
     if (origin === APP_ORIGIN) {
       const response = await route.fetch();
@@ -251,26 +284,62 @@ export async function signIn(page: Page) {
 }
 
 // Draws a synthetic receipt on a canvas in the page and returns it as JPEG bytes.
-export async function syntheticReceiptJpeg(page: Page): Promise<Buffer> {
-  const bytes = await page.evaluate(async () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 900;
-    canvas.height = 1200;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#d8d4c8'; // grayish paper, so the contrast stretch has work to do
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#333';
-    ctx.font = 'bold 64px sans-serif';
-    ctx.fillText('SAMPLE STORE', 120, 160);
-    ctx.font = '52px monospace';
-    ctx.fillText('11/20/2026', 120, 300);
-    ctx.fillText('ITEM        12.00', 120, 440);
-    ctx.fillText('TAX          1.00', 120, 540);
-    ctx.fillText('TOTAL       13.00', 120, 640);
-    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.92));
-    return Array.from(new Uint8Array(await blob.arrayBuffer()));
-  });
-  return Buffer.from(bytes);
+// The default is 900 x 1200; the drawing scales with the size.
+export async function syntheticReceiptJpeg(page: Page, width = 900, height = 1200): Promise<Buffer> {
+  const dataUrl = await page.evaluate(
+    async ([w, h]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = '#d8d4c8'; // grayish paper, so the contrast stretch has work to do
+      ctx.fillRect(0, 0, w, h);
+      ctx.scale(w / 900, h / 1200);
+      ctx.fillStyle = '#333';
+      ctx.font = 'bold 64px sans-serif';
+      ctx.fillText('SAMPLE STORE', 120, 160);
+      ctx.font = '52px monospace';
+      ctx.fillText('11/20/2026', 120, 300);
+      ctx.fillText('ITEM        12.00', 120, 440);
+      ctx.fillText('TAX          1.00', 120, 540);
+      ctx.fillText('TOTAL       13.00', 120, 640);
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.92));
+      return new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsDataURL(blob);
+      });
+    },
+    [width, height] as const,
+  );
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+}
+
+// Reads width and height from the JPEG's start-of-frame segment.
+export function jpegSize(jpeg: Buffer) {
+  let i = 2;
+  while (i < jpeg.length) {
+    const marker = jpeg[i + 1]!;
+    const length = jpeg.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xc3) return { height: jpeg.readUInt16BE(i + 5), width: jpeg.readUInt16BE(i + 7) };
+    i += 2 + length;
+  }
+  throw new Error('no SOF segment');
+}
+
+// Inserts an APP1 Exif segment with only an Orientation tag (6: rotate 90 degrees
+// clockwise to display), as phone cameras write for a portrait photo.
+export function withOrientation(jpeg: Buffer, orientation: number): Buffer {
+  const tiff = Buffer.alloc(8 + 2 + 12 + 4);
+  tiff.write('MM', 0, 'ascii');
+  tiff.writeUInt16BE(42, 2);
+  tiff.writeUInt32BE(8, 4);
+  tiff.writeUInt16BE(1, 8);
+  tiff.writeUInt16BE(0x0112, 10); // Orientation
+  tiff.writeUInt16BE(3, 12); // SHORT
+  tiff.writeUInt32BE(1, 14);
+  tiff.writeUInt16BE(orientation, 18);
+  return insertExif(jpeg, tiff);
 }
 
 // Inserts an APP1 Exif segment right after SOI: IFD0 with an ImageDescription
@@ -314,7 +383,25 @@ export function withExif(jpeg: Buffer, canary: string): Buffer {
   desc.copy(tiff, descAt);
   [12, 1, 34, 1, 56, 1].forEach((v, i) => tiff.writeUInt32BE(v, latAt + i * 4));
 
-  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'binary'), tiff]);
+  return insertExif(jpeg, tiff);
+}
+
+// Converts a JPEG to HEIC with macOS `sips`, writing into `dir` (the test's output
+// folder, which is not committed). Null where sips isn't available (Linux CI).
+export function heicWithSips(jpeg: Buffer, dir: string): Buffer | null {
+  if (!existsSync('/usr/bin/sips')) return null;
+  const input = join(dir, 'source.jpg');
+  const output = join(dir, 'photo.heic');
+  writeFileSync(input, jpeg);
+  execFileSync('/usr/bin/sips', ['-s', 'format', 'heic', input, '--out', output], { stdio: 'ignore' });
+  return readFileSync(output);
+}
+
+export const EXIF_HEADER = Buffer.from('Exif\0\0', 'binary');
+
+// Inserts `tiff` as an APP1 Exif segment right after SOI.
+function insertExif(jpeg: Buffer, tiff: Buffer): Buffer {
+  const payload = Buffer.concat([EXIF_HEADER, tiff]);
   const segment = Buffer.alloc(4);
   segment.writeUInt16BE(0xffe1, 0);
   segment.writeUInt16BE(payload.length + 2, 2);
