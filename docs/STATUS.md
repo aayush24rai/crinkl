@@ -40,15 +40,20 @@ This is the single place to answer "where are we, and what's next?" Details live
 3. ✅ **Owner docs PR** (#8): ADR 0015, notes on ADRs 0001, 0005 and 0007, the Pilot section in the roadmap and brief, the web and api lanes active in `lanes.toml`, JavaScript dependency files owner-only, the documentation rules in CLAUDE.md, the stale docs fixed.
    - ✅ **Owner:** web dependency list approved; added by the owner in #9.
 4. ✅ **Contracts PR** (#9): tables, storage layout, RLS, grants, required tests, staff onboarding, who builds what. **Owner next:** the hosted dashboard checklist in [manual-config.md](manual-config.md).
-5. **Lanes in parallel**, via `tools/lane-session.sh`. **Gate first (ADR 0015):** no Supabase or Cloudflare CLI login on the owner's Mac, or lane sessions isolated from them.
-   - **api:** migrations, RLS policies, isolation tests. Every table has RLS plus a test.
-   - **web:** the mobile-first UI (Vite + React + TypeScript, ADR 0015).
-6. **Finish the pilot:**
-   - Browser OCR prefill (Tesseract.js) plus manual entry.
-   - Deploy.
-   - A no-walkthrough usability test.
-   - One security review.
-   - Invite the firm.
+5. ✅ **Lanes in parallel**, via `tools/lane-session.sh`:
+   - **api** (#10): migrations, RLS policies, isolation tests. Every table has RLS plus a test.
+   - **web** (#11): the mobile-first UI (Vite + React + TypeScript, ADR 0015).
+6. ✅ **Finish the pilot:** browser OCR prefill (Tesseract.js) plus manual entry (#11), deploy, a no-walkthrough usability test, one security review. Inviting the firm is now step 8.
+7. **Real-iPhone check after #12:** in Safari on an iPhone, upload a HEIC and a full-resolution photo. CI (Linux WebKit) can't cover Apple's JPEG encoder or HEIC.
+8. **Onboard the firm** with witnessed TOTP enrollment (staff onboarding in the [pilot contract](tasks/2026-11-29-pilot-contracts.md)).
+9. **Owner docs catch-up:**
+   - Amend the [pilot contract](tasks/2026-11-29-pilot-contracts.md) with #10's four departures ([spec](tasks/2026-11-29-pilot-schema.md), "Owner decisions during the session"):
+     - the indexes on `firm_members (user_id)` and `receipts (client_id, firm_id)`;
+     - the confirmed-photo lock trigger;
+     - the second security definer function, `private.block_confirmed_photo_update()`;
+     - versioning hardening.
+   - In [manual-config.md](manual-config.md), record that the #10 migration was applied by hand in the SQL Editor on 2026-11-29.
+   - Apply the lanes' journal proposals.
 
 ## Pilot scope
 
@@ -62,7 +67,6 @@ This is the single place to answer "where are we, and what's next?" Details live
   - Attribute bot commits by who pushed them, or by signed commits. The committer field is free text.
   - Flag a "Status: approved" line added by a bot.
 - **ADR 0012:** widen it from LLMs to all outside data processors (the brief already states the rule).
-- **Real-iPhone check after #12:** upload a HEIC and a full-resolution photo on an iPhone in Safari. CI (Linux WebKit) can't cover Apple's JPEG encoder or HEIC; the unit tests cover the encoder case.
 - **Upload:** EXIF/GPS stripping is decided for the pilot (ADR 0015). ADR 0007's "original never touched" and ADR 0005 are revisited before the MVP.
 - **ADR 0010:** its lane table still says api is `api/` from Phase 5, web from Phase 6, and `lanes.yaml`. Add a note pointing to `lanes.toml` and ADR 0015.
 - **Phase 0.2 gaps:** the dependency-review CI job and Dependabot version updates are not set up.
