@@ -5,7 +5,7 @@ select plan(24);
 -- Synthetic fixtures. Every file in supabase/tests repeats this block: each runs in its own transaction.
 --   Firm A  a0000000-0000-0000-0000-000000000000: users a1, a2; client A c1
 --     receipts: d1 draft by a1 with photo, d2 draft by a1 without photo,
---               d4 draft by a2 without photo, f1 confirmed by a1 with photo
+--               d4 draft by a2 without photo, f1 confirmed (cash) by a1 with photo
 --   Firm B  b0000000-0000-0000-0000-000000000000: user b1; client B c1
 --     receipts: d1 draft with photo, d2 draft without photo
 --   User e0 is signed in but has no firm_members row yet (onboarding, before step 4).
@@ -26,8 +26,9 @@ insert into public.clients (id, firm_id, name, created_by) values
    'a0000000-0000-0000-0000-0000000000a1'),
   ('b0000000-0000-0000-0000-0000000000c1', 'b0000000-0000-0000-0000-000000000000', 'Test Client B',
    'b0000000-0000-0000-0000-0000000000b1');
-insert into public.receipts (id, firm_id, client_id, status, created_by, storage_path, created_at, updated_at)
-select r.id, r.firm_id, r.client_id, r.status, r.created_by,
+insert into public.receipts (id, firm_id, client_id, status, payment_method, created_by, storage_path,
+                             created_at, updated_at)
+select r.id, r.firm_id, r.client_id, r.status, case when r.status = 'confirmed' then 'cash' end, r.created_by,
        r.firm_id || '/' || r.client_id || '/' || r.id || '.jpg', '2026-01-01', '2026-01-01'
 from (values
   ('a0000000-0000-0000-0000-0000000000d1'::uuid, 'a0000000-0000-0000-0000-000000000000'::uuid,
