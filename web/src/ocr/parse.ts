@@ -13,8 +13,9 @@ export type OcrResult = { fields: ReceiptFields; check: OcrField[] };
 export const DROP_BELOW = 50;
 export const CHECK_BELOW = 80;
 
-// A value, the lowest confidence of the words it came from, and whether staff
-// should check it whatever the confidence (a guess, or numbers that don't add up).
+// A value, the confidence of the words it came from (the lowest word; the median
+// for a vendor line), and whether staff should check it whatever the confidence
+// (a guess, or numbers that don't add up).
 type Found<T> = { value: T; confidence: number; check?: boolean };
 
 // A line's text is its words joined by single spaces, so a match's position maps
@@ -34,80 +35,149 @@ function toLine({ words }: OcrLine): Line {
   return { text, words: spans };
 }
 
+// The confidences of the words overlapping text[start, end), lowest first.
+function confidencesAt(line: Line, start: number, end: number): number[] {
+  return line.words
+    .filter((w) => w.start < end && w.end > start)
+    .map((w) => w.confidence)
+    .sort((a, b) => a - b);
+}
+
 // The lowest confidence of the words overlapping text[start, end).
 function confidenceAt(line: Line, start: number, end: number): number {
-  const hits = line.words.filter((w) => w.start < end && w.end > start).map((w) => w.confidence);
-  return hits.length > 0 ? Math.min(...hits) : 0;
+  return confidencesAt(line, start, end)[0] ?? 0;
+}
+
+// Their median: the lower middle one for an even count, so one sure word can't
+// vouch for one unsure word.
+function medianConfidenceAt(line: Line, start: number, end: number): number {
+  const hits = confidencesAt(line, start, end);
+  return hits[(hits.length - 1) >> 1] ?? 0;
 }
 
 // Not preceded or followed by a digit or dot, so a dotted date like 11.20.2026 isn't an amount.
 const AMOUNT = /(?<![\d.])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d.])/g;
 const STRONG_TOTAL = /\b(grand\s*total|amount\s+due|balance\s+due|total\s+due)\b/i;
 const TOTAL = /\btotal\b/i;
-const SUBTOTAL = /\bsub\s*-?\s*total\b/i;
+// "Total" with its first letter lost or misread ("otal", "[otal"): only as the line's
+// first word, with at most one character before "otal".
+const DAMAGED_TOTAL = /^\S?otal\b/i;
+// Subtotal in any spelling, OCR damage included: "SUB-TOTAL", "ubtotal", "Sub otal".
+const SUBTOTAL = /\bs?ub\s*-?\s*t?otal\b/i;
 const TAX = /\btax\b/i;
 // "PRE-TAX SUBTOTAL", "NON-TAX ITEMS": not a tax amount.
 const NOT_TAX = /\b(pre|non)[\s-]?tax\b/i;
 const TIP = /\b(tip|gratuity)\b/i;
-const NOT_TOTAL = /\b(sub\s*-?\s*total|tax|tip|gratuity|savings|discount|change|tend|tender|tendered|cash)\b/i;
+// "TOTAL TAX", "TOTAL SAVINGS", "TOTAL ITEMS" (or a damaged "otal ITEMS"), tender and
+// change lines: not the total.
+const NOT_TOTAL = /\b(tax|tip|gratuity|savings|discount|change|tend|tender|tendered|cash|\S?otal\s+items?)\b/i;
+const notGrandTotal = (text: string) => SUBTOTAL.test(text) || NOT_TOTAL.test(text);
 const LETTER = /[A-Za-z]/;
 const MONTHS = [
   'january', 'february', 'march', 'april', 'may', 'june',
   'july', 'august', 'september', 'october', 'november', 'december',
 ];
 
-function amounts(line: Line): Found<number>[] {
-  return [...line.text.matchAll(AMOUNT)].map((m) => ({
-    value: Number(m[1]!.replace(/,/g, '')) * 100 + Number(m[2]),
-    confidence: confidenceAt(line, m.index, m.index + m[0].length),
-  }));
+// An amount, and its value if a leading "5" that starts the word is a misread "$"
+// ("$3.47" read as "53.47"). "$53.47" has its "$", so its 5 is a digit.
+type Amount = Found<number> & { misread: number | null };
+
+const cents = (whole: string, fraction: string) => Number(whole.replace(/,/g, '')) * 100 + Number(fraction);
+
+function amounts(line: Line): Amount[] {
+  return [...line.text.matchAll(AMOUNT)].map((m) => {
+    // Starts its word, and the word before isn't a lone "$" ("TOTAL $ 13.33").
+    const startsWord = m.index === 0 || (line.text[m.index - 1] === ' ' && !line.text.slice(0, m.index).endsWith('$ '));
+    return {
+      value: cents(m[1]!, m[2]!),
+      confidence: confidenceAt(line, m.index, m.index + m[0].length),
+      misread: startsWord && /^5\d/.test(m[1]!) ? cents(m[1]!.slice(1), m[2]!) : null,
+    };
+  });
 }
 
 const last = <T,>(items: T[]): T | null => (items.length > 0 ? items[items.length - 1]! : null);
 
-// The amount on a total line, or on the next line when the label stands alone
-// (a two-column layout read as separate lines). A paid receipt often ends with
-// "BALANCE DUE 0.00"; that isn't the total.
-function labelledAmount(lines: Line[], i: number): Found<number> | null {
+// The amounts on line i, or on the next line when the label stands alone
+// (a two-column layout read as separate lines).
+function amountsFor(lines: Line[], i: number): Amount[] {
   const own = amounts(lines[i]!);
-  if (own.length > 0) return last(own.filter((a) => a.value > 0));
+  if (own.length > 0) return own;
   const next = lines[i + 1];
-  if (!next || LETTER.test(next.text)) return null;
-  return last(amounts(next).filter((a) => a.value > 0));
+  return next && !LETTER.test(next.text) ? amounts(next) : [];
 }
 
-function labelledTotal(lines: Line[]): Found<number> | null {
-  for (const label of [STRONG_TOTAL, TOTAL]) {
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const text = lines[i]!.text;
-      if (!label.test(text) || NOT_TOTAL.test(text)) continue;
-      const found = labelledAmount(lines, i);
-      if (found) return found;
-    }
+// The amount on a total line. A paid receipt often ends with "BALANCE DUE 0.00";
+// that isn't the total.
+const labelledAmount = (lines: Line[], i: number) => last(amountsFor(lines, i).filter((a) => a.value > 0));
+
+type Candidate = Amount & { strong: boolean };
+
+// The amount of every total line, top to bottom. Subtotal and other "total …" lines
+// are set aside first, so a damaged "otal" label can't be one of them. A damaged
+// label is a guess: its total stays marked unless subtotal + tax gives the same amount.
+function totalCandidates(lines: Line[], expected: number | null): Candidate[] {
+  return lines.flatMap((line, i) => {
+    if (notGrandTotal(line.text)) return [];
+    const strong = STRONG_TOTAL.test(line.text);
+    const damaged = !strong && !TOTAL.test(line.text);
+    if (damaged && !DAMAGED_TOTAL.test(line.text)) return [];
+    const found = labelledAmount(lines, i);
+    return found ? [{ ...found, strong, check: damaged && found.value !== expected }] : [];
+  });
+}
+
+// One "$ read as 5" fix, on the total or on one part of the sum, that makes the
+// numbers add up exactly. More than one fix that works is a guess: none is used.
+function fiveAsDollar(total: Amount, parts: Amount[], expected: number): Found<number> | null {
+  const fixes: Found<number>[] = [];
+  if (total.misread === expected) fixes.push({ value: total.misread, confidence: total.confidence });
+  for (const part of parts) {
+    if (part.misread !== null && total.value === expected - part.value + part.misread) fixes.push(total);
   }
-  return null;
+  return fixes.length === 1 ? fixes[0]! : null;
 }
 
 function parseTotalFound(lines: Line[]): Found<number> | null {
-  let total = labelledTotal(lines);
-  if (!total) {
-    // No total line: guess the largest amount not on a subtotal, tax, tender or change line.
-    const candidates = lines.filter((l) => !NOT_TOTAL.test(l.text)).flatMap(amounts);
-    const largest = candidates.reduce<Found<number> | null>((a, b) => (a && a.value >= b.value ? a : b), null);
-    total = largest && { ...largest, check: true };
-  }
-  const subtotal = last(lines.filter((l) => SUBTOTAL.test(l.text)).flatMap((l) => last(amounts(l)) ?? []));
+  // The last amount on each `label` line, zero included ("TAX 0.00" is a tax of zero).
+  // Only a bare label ("TAX", "TIP:") takes the next line's amount: after "NO TAX" or
+  // "SUGGESTED GRATUITY" the next line is something else.
+  const amountsOn = (label: RegExp, keep?: (text: string) => boolean) =>
+    lines.flatMap((l, i) => {
+      if (!label.test(l.text) || (keep && !keep(l.text))) return [];
+      const bare = !LETTER.test(l.text.replace(label, ''));
+      return last(bare ? amountsFor(lines, i) : amounts(l)) ?? [];
+    });
+  const subtotal = last(amountsOn(SUBTOTAL));
   // The last amount on each tax or tip line that isn't itself a total or subtotal.
   const lastOn = (re: RegExp) =>
-    lines
-      .filter((l) => re.test(l.text) && !TOTAL.test(l.text) && !SUBTOTAL.test(l.text) && !NOT_TAX.test(l.text))
-      .flatMap((l) => last(amounts(l)) ?? []);
+    amountsOn(re, (t) => !TOTAL.test(t) && !DAMAGED_TOTAL.test(t) && !SUBTOTAL.test(t) && !NOT_TAX.test(t));
   const taxes = lastOn(TAX);
-  if (!subtotal || taxes.length === 0) return total;
   // The card is charged the tip too.
-  const expected = [...taxes, ...lastOn(TIP)].reduce((sum, t) => sum + t.value, subtotal.value);
-  if (total?.value === expected) return total;
-  // The numbers don't add up. Prefer their sum when it is printed somewhere.
+  const parts = subtotal && taxes.length > 0 ? [subtotal, ...taxes, ...lastOn(TIP)] : null;
+  const expected = parts && parts.reduce((sum, p) => sum + p.value, 0);
+
+  // Prefer the total that adds up, then GRAND TOTAL, AMOUNT DUE or BALANCE DUE, then the latest.
+  const candidates = totalCandidates(lines, expected);
+  let total: Amount | null =
+    last(candidates.filter((c) => c.value === expected)) ?? last(candidates.filter((c) => c.strong)) ?? last(candidates);
+  if (!total && subtotal) {
+    // A subtotal but no total line: subtotal + tax, marked, or nothing. Never the
+    // subtotal alone or an item price.
+    if (!parts || expected === null) return null;
+    return { value: expected, confidence: Math.min(...parts.map((p) => p.confidence)), check: true };
+  }
+  if (!total) {
+    // No total or subtotal line: guess the largest amount not on a tax, tender or change line.
+    const others = lines.filter((l) => !notGrandTotal(l.text)).flatMap(amounts);
+    const largest = others.reduce<Amount | null>((a, b) => (a && a.value >= b.value ? a : b), null);
+    total = largest && { ...largest, check: true };
+  }
+  if (!parts || expected === null || total?.value === expected) return total;
+  // The numbers don't add up. A "$" read as "5" may explain it; the fix is still checked.
+  const fixed = total && fiveAsDollar(total, parts, expected);
+  if (fixed) return { ...fixed, check: true };
+  // Otherwise prefer their sum when it is printed somewhere.
   const sum = last(lines.flatMap(amounts).filter((a) => a.value === expected));
   if (sum) return { ...sum, check: true };
   return total && { ...total, check: true };
@@ -124,23 +194,42 @@ function isoDate(year: number, month: number, day: number): string | null {
   return d.toISOString().slice(0, 10);
 }
 
-type DateMatch = { iso: string; start: number; end: number };
+// `unsure`: right after "[" or "|", which may be a table border or a misread "1".
+type DateMatch = { iso: string; start: number; end: number; unsure: boolean };
 
-function matchDate(text: string): DateMatch | null {
+// A date doesn't start mid-word: not right after a letter, a digit, or a symbol OCR
+// puts in place of a "1" ("{", "}", "]", "!"). "{1/17/26" is "11/17/26" garbled, not
+// January 17. After "[" or "|" it is read but marked (owner, 2026-12-01): "[11/17/2026]"
+// is a real date, "|1/17/26" may be a misread "11/17/26". Punctuation such as
+// "TUE,11/17/26", "DATE-11/17/26" or "#11/17/2026" is fine.
+const DATE_START = String.raw`(?<![A-Za-z0-9{}\]!])`;
+const UNSURE_BEFORE_DATE = new Set(['[', '|']);
+const ISO_DATE = new RegExp(String.raw`${DATE_START}(\d{4})-(\d{1,2})-(\d{1,2})\b`, 'g');
+const US_DATE = new RegExp(String.raw`${DATE_START}(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b`, 'g');
+const NAMED_DATE = new RegExp(String.raw`${DATE_START}([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b`, 'g');
+
+// The first date in `text` at or after `from`.
+function matchDate(text: string, from = 0): DateMatch | null {
+  const exec = (re: RegExp) => {
+    re.lastIndex = from;
+    return re.exec(text);
+  };
   const at = (m: RegExpExecArray, iso: string | null) =>
-    iso ? { iso, start: m.index, end: m.index + m[0].length } : null;
-  const iso = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(text);
+    iso
+      ? { iso, start: m.index, end: m.index + m[0].length, unsure: UNSURE_BEFORE_DATE.has(text[m.index - 1] ?? '') }
+      : null;
+  const iso = exec(ISO_DATE);
   if (iso) {
     const d = at(iso, isoDate(Number(iso[1]), Number(iso[2]), Number(iso[3])));
     if (d) return d;
   }
-  const us = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/.exec(text);
+  const us = exec(US_DATE);
   if (us) {
     const year = us[3]!.length === 2 ? 2000 + Number(us[3]) : Number(us[3]);
     const d = at(us, isoDate(year, Number(us[1]), Number(us[2])));
     if (d) return d;
   }
-  const named = /\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b/.exec(text);
+  const named = exec(NAMED_DATE);
   if (named) {
     // "Nov", "NOVEMBER" and "Sept" count; "Market" doesn't.
     const word = named[1]!.toLowerCase();
@@ -158,9 +247,8 @@ export function findDate(line: string): string | null {
 function parseDateFound(lines: Line[], today: string): Found<string> | null {
   for (const line of lines) {
     // Every date on the line, left to right: "RETURN BY 12/31/2026 SOLD 11/20/2026".
-    for (let offset = 0, m; (m = matchDate(line.text.slice(offset))); offset += m.end) {
-      const start = offset + m.start;
-      if (m.iso <= today) return { value: m.iso, confidence: confidenceAt(line, start, offset + m.end) };
+    for (let from = 0, m; (m = matchDate(line.text, from)); from = m.end) {
+      if (m.iso <= today) return { value: m.iso, confidence: confidenceAt(line, m.start, m.end), check: m.unsure };
     }
   }
   return null;
@@ -181,7 +269,8 @@ function parseVendorFound(lines: Line[]): Found<string> | null {
     const visible = text.replace(/\s/g, '').length;
     if (letters < 3 || digits > letters || letters < visible * MIN_LETTER_SHARE) continue;
     if (PHONE.test(text) || ADDRESS.test(text) || matchDate(text) || text.search(AMOUNT) >= 0) continue;
-    const confidence = confidenceAt(line, start, start + text.length);
+    // Scored by the median word, so one smudged word doesn't sink a clear name.
+    const confidence = medianConfidenceAt(line, start, start + text.length);
     // An unsure line (a garbled logo) gives way to the next readable one.
     if (confidence < DROP_BELOW) continue;
     return { value: text.slice(0, 80), confidence };
@@ -198,11 +287,12 @@ const METHODS: [PaymentMethod, RegExp][] = [
   ['credit_card', /\bcredit\b/gi],
   ['debit_card', /\bdebit\b/gi],
 ];
-const BRAND_WORDS = String.raw`visa|master\s?card|mc|amex|american\s+express|discover`;
+// "AMERICAN EXPRES": some printers cut the brand short.
+const BRAND_WORDS = String.raw`visa|master\s?card|mc|amex|american\s+express?|discover`;
 const BRANDS: [CardBrand, RegExp][] = [
   ['visa', /\bvisa\b/gi],
   ['mastercard', /\b(master\s?card|mc)\b/gi],
-  ['amex', /\b(amex|american\s+express)\b/gi],
+  ['amex', /\b(amex|american\s+express?)\b/gi],
   ['discover', /\bdiscover\b/gi],
 ];
 // The line that says how the receipt was paid: "AMEX TEND", "VISA SALE".

@@ -8,7 +8,7 @@
 ## Goal
 On the owner's real receipts (described here, never committed), OCR prefill got these wrong:
 - The vendor came out as random characters.
-- A clear `11/24/26` was read as `01/24/26`.
+- A clear `11/17/26` was read as `01/17/26`.
 - The subtotal was picked instead of the total.
 - An `AMERICAN EXPRESS` line with the card's last 4, printed unmasked, and the brand, the last 4 and the payment method were all missed.
 
@@ -58,7 +58,7 @@ Evidence is from local runs on 2026-12-01, on the committed tree.
 
 - [x] `parse.test.ts`, one case for each reported failure. Evidence: the `reported failures` describe block passes (part of 157 passing unit tests).
   - A garbage vendor line, or a low-confidence vendor, gives no vendor.
-  - `11/24/26` → `2026-11-24`. A date word below 80 is prefilled and marked; below 50 it is dropped.
+  - `11/17/26` → `2026-11-17`. A date word below 80 is prefilled and marked; below 50 it is dropped.
   - SUBTOTAL, TAX and TOTAL lines give the total. A total misread as the subtotal is replaced by subtotal + tax when that sum is on the receipt, and is otherwise marked.
   - `AMERICAN EXPRESS 1234` → amex, `credit_card`, `1234`.
   - A future date is never prefilled.
