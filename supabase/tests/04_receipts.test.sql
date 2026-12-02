@@ -1,11 +1,11 @@
 -- receipts: members work on drafts; a confirmed receipt is locked; confirming needs the photo.
 begin;
-select plan(46);
+select plan(48);
 
 -- Synthetic fixtures. Every file in supabase/tests repeats this block: each runs in its own transaction.
 --   Firm A  a0000000-0000-0000-0000-000000000000: users a1, a2; client A c1
 --     receipts: d1 draft by a1 with photo, d2 draft by a1 without photo,
---               d4 draft by a2 without photo, f1 confirmed by a1 with photo
+--               d4 draft by a2 without photo, f1 confirmed (cash) by a1 with photo
 --   Firm B  b0000000-0000-0000-0000-000000000000: user b1; client B c1
 --     receipts: d1 draft with photo, d2 draft without photo
 --   User e0 is signed in but has no firm_members row yet (onboarding, before step 4).
@@ -26,8 +26,9 @@ insert into public.clients (id, firm_id, name, created_by) values
    'a0000000-0000-0000-0000-0000000000a1'),
   ('b0000000-0000-0000-0000-0000000000c1', 'b0000000-0000-0000-0000-000000000000', 'Test Client B',
    'b0000000-0000-0000-0000-0000000000b1');
-insert into public.receipts (id, firm_id, client_id, status, created_by, storage_path, created_at, updated_at)
-select r.id, r.firm_id, r.client_id, r.status, r.created_by,
+insert into public.receipts (id, firm_id, client_id, status, payment_method, created_by, storage_path,
+                             created_at, updated_at)
+select r.id, r.firm_id, r.client_id, r.status, case when r.status = 'confirmed' then 'cash' end, r.created_by,
        r.firm_id || '/' || r.client_id || '/' || r.id || '.jpg', '2026-01-01', '2026-01-01'
 from (values
   ('a0000000-0000-0000-0000-0000000000d1'::uuid, 'a0000000-0000-0000-0000-000000000000'::uuid,
@@ -66,9 +67,9 @@ $$;
 
 -- A confirmed receipt with no photo (only the owner can make one), so the delete test below
 -- reaches the status check rather than the photo check.
-insert into public.receipts (id, firm_id, client_id, status, created_by, storage_path)
+insert into public.receipts (id, firm_id, client_id, status, payment_method, created_by, storage_path)
 values ('a0000000-0000-0000-0000-0000000000f2', 'a0000000-0000-0000-0000-000000000000',
-        'a0000000-0000-0000-0000-0000000000c1', 'confirmed', 'a0000000-0000-0000-0000-0000000000a1',
+        'a0000000-0000-0000-0000-0000000000c1', 'confirmed', 'cash', 'a0000000-0000-0000-0000-0000000000a1',
         'a0000000-0000-0000-0000-000000000000/a0000000-0000-0000-0000-0000000000c1/a0000000-0000-0000-0000-0000000000f2.jpg');
 
 -- aal1: the same member gets nothing.
@@ -202,7 +203,7 @@ select throws_ok(
   '42501', null, 'inserting updated_at denied'
 );
 
--- Only vendor, receipt_date, total_cents and status are updatable.
+-- Only vendor, receipt_date, total_cents, the payment fields and status are updatable.
 select throws_ok(
   format('update public.receipts set %I = %s where id = %L', c, v, 'a0000000-0000-0000-0000-0000000000d2'),
   '42501', null, format('updating %s denied', c)
@@ -218,7 +219,8 @@ from (values
 
 -- Confirming needs the photo: d2 has none.
 select throws_ok(
-  $$ update public.receipts set status = 'confirmed' where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
+  $$ update public.receipts set status = 'confirmed', payment_method = 'cash'
+     where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
   '42501', null, 'confirming a receipt with no photo denied'
 );
 -- An archived object (left by storage versioning) is not a photo.
@@ -227,13 +229,27 @@ insert into storage.objects (bucket_id, name, archived_at)
 values ('receipts', 'a0000000-0000-0000-0000-000000000000/a0000000-0000-0000-0000-0000000000c1/a0000000-0000-0000-0000-0000000000d2.jpg', now());
 select pg_temp.login('a0000000-0000-0000-0000-0000000000a1');
 select throws_ok(
-  $$ update public.receipts set status = 'confirmed' where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
+  $$ update public.receipts set status = 'confirmed', payment_method = 'cash'
+     where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
   '42501', null, 'an archived photo doesn''t count: confirming still denied'
 );
 with d as (delete from public.receipts where id = 'a0000000-0000-0000-0000-0000000000d2' returning 1)
 select is(count(*)::int, 1, 'a member can delete a draft that has no live photo') from d;
 with d as (delete from public.receipts where id = 'a0000000-0000-0000-0000-0000000000d1' returning 1)
 select is(count(*)::int, 0, 'a draft whose photo still exists can''t be deleted') from d;
+
+-- A delete marker (left by storage versioning) is not a photo either.
+reset role;
+insert into storage.objects (bucket_id, name, is_delete_marker)
+values ('receipts', 'a0000000-0000-0000-0000-000000000000/a0000000-0000-0000-0000-0000000000c1/a0000000-0000-0000-0000-0000000000d4.jpg', true);
+select pg_temp.login('a0000000-0000-0000-0000-0000000000a1');
+select throws_ok(
+  $$ update public.receipts set status = 'confirmed', payment_method = 'cash'
+     where id = 'a0000000-0000-0000-0000-0000000000d4' $$,
+  '42501', null, 'a delete marker doesn''t count: confirming denied'
+);
+with d as (delete from public.receipts where id = 'a0000000-0000-0000-0000-0000000000d4' returning 1)
+select is(count(*)::int, 1, 'a draft with only a delete marker at its path can be deleted') from d;
 
 -- A confirmed receipt (f1) is locked.
 with u as (
@@ -251,7 +267,8 @@ select is(count(*)::int, 0, 'a confirmed receipt with no photo can''t be deleted
 
 -- Confirming a draft that has its photo works, and then it's locked too.
 select lives_ok(
-  $$ update public.receipts set status = 'confirmed' where id = 'a0000000-0000-0000-0000-0000000000d1' $$,
+  $$ update public.receipts set status = 'confirmed', payment_method = 'cash'
+     where id = 'a0000000-0000-0000-0000-0000000000d1' $$,
   'confirming a receipt with its photo works'
 );
 select results_eq(

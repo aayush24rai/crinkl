@@ -1,6 +1,6 @@
 -- API surface: tables, RLS on, exact grants, functions, policies, bucket settings.
 begin;
-select plan(96);
+select plan(102);
 
 select tables_are('public', array['firms', 'firm_members', 'clients', 'receipts', 'audit_log']);
 
@@ -19,8 +19,8 @@ select columns_are('public', 'firms', array['id', 'name', 'created_at']);
 select columns_are('public', 'firm_members', array['firm_id', 'user_id', 'created_at']);
 select columns_are('public', 'clients', array['id', 'firm_id', 'name', 'created_by', 'created_at']);
 select columns_are('public', 'receipts', array[
-  'id', 'firm_id', 'client_id', 'vendor', 'receipt_date', 'total_cents', 'status', 'storage_path',
-  'created_by', 'created_at', 'updated_at'
+  'id', 'firm_id', 'client_id', 'vendor', 'receipt_date', 'total_cents', 'payment_method', 'card_last4',
+  'card_brand', 'status', 'storage_path', 'created_by', 'created_at', 'updated_at'
 ]);
 -- No vendor, amount or text column in the audit log.
 select columns_are('public', 'audit_log', array['id', 'firm_id', 'actor', 'table_name', 'row_id', 'action', 'at']);
@@ -66,6 +66,9 @@ from (values
   ('receipts', 'vendor', '{SELECT,INSERT,UPDATE}'),
   ('receipts', 'receipt_date', '{SELECT,INSERT,UPDATE}'),
   ('receipts', 'total_cents', '{SELECT,INSERT,UPDATE}'),
+  ('receipts', 'payment_method', '{SELECT,INSERT,UPDATE}'),
+  ('receipts', 'card_last4', '{SELECT,INSERT,UPDATE}'),
+  ('receipts', 'card_brand', '{SELECT,INSERT,UPDATE}'),
   ('receipts', 'status', '{SELECT,INSERT,UPDATE}'),
   ('receipts', 'storage_path', '{SELECT,INSERT}'),
   ('receipts', 'created_by', '{SELECT}'),
