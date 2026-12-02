@@ -43,6 +43,15 @@ The first thing the firm uses is the **pilot**: receipt capture and an archive, 
   7. One security review.
   8. Invite the firm.
 - *Done when:* a non-technical person with no walkthrough can sign in with MFA, photograph a receipt on a phone, and find it in the archive on desktop; every table's RLS test (including cross-firm and `aal1` denial) and the `audit_log` append-only test pass in CI; the storage bucket is private; the security review has no open high-severity findings; a privacy statement says plainly where data lives and that the operator can read it.
+- **Payment fields** (owner decision 2026-12-01): payment method, card brand and card last 4 on each receipt, prefilled by OCR and filterable in the archive. Contract: `docs/tasks/2026-11-29-pilot-contracts.md`.
+
+### MVP (v0.1) backlog from the pilot
+Found while running the pilot (2026-12-01). Each is picked up in the phase named.
+- **HEIC in Chromium desktop browsers.** Chrome and Edge on desktop can't decode HEIC, so the app rejects it there. A fix needs a self-hosted decoder: an owner dependency decision, the 14-day rule, and a license check. Pilot workaround: use Safari on a Mac, or set the iPhone camera to "Most Compatible" (JPEG).
+- **OCR date misreads.** The real-iPhone test misread a date (fixed by hand). Collect synthetic examples of misread dates for the eval harness (Phases 1.1 and 3.7).
+- **A per-client card list for matching.** The cards (brand and last 4) each client uses, built from confirmed receipts, so card matching can tell clients' cards apart (Phase 4.2).
+- **Per-person staff accounts.** Each staff member gets their own account through plus-addressing on the firm's one work email (for example `office+name@...`), never a shared account. Up to 5 staff at once (Phase 5.2).
+- **Edit-conflict protection.** When two staff edit the same receipt, the second save fails instead of overwriting: an optimistic check on `updated_at` (Phase 6.4).
 
 ### Phase 2: Statement ingestion (library lane)
 - **2.1** PDF parser for 1–2 bank layouts → normalized transactions (which banks: open question in the brief). Statements arrive as PDFs, so this comes first (ADR 0014).

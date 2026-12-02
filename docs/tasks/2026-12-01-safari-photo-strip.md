@@ -112,8 +112,8 @@ Done means:
   - The EXIF/GPS canary photo still uploads with no Exif and no canary in Chromium.
   - The 900x1200 crop to about 450x600 is unchanged.
 - [x] Must not change: no code path uploads the original `File`. Check with `grep -n "upload" web/src/capture/CapturePage.tsx`, which must show only the processed blob.
-- [ ] CI: the PR's `web` job runs Playwright in Chromium and WebKit and is green. Link the run.
-- [ ] `lane-scope` passes and the diff touches only `web/src/photo/*`, `web/e2e/*`, `web/playwright.config.ts`, `.github/workflows/ci.yml` and this spec.
+- [x] CI: the PR's `web` job runs Playwright in Chromium and WebKit and is green. Run 46775646531, job `web` (https://github.com/aayush24rai/crinkl/actions/runs/46775646531/job/143100283997): `npx playwright install --with-deps chromium webkit`, then "Playwright (chromium, webkit, iphone)": 31 passed, 5 skipped.
+- [x] `lane-scope` passes (https://github.com/aayush24rai/crinkl/actions/runs/46775646531/job/143100284055) and the diff touches only `web/src/photo/*`, `web/e2e/*`, `web/playwright.config.ts`, `.github/workflows/ci.yml` and this spec, plus the owner's `docs/STATUS.md` and `docs/journal/2026-12-01.md` updates (`gh pr view 12 --json files`).
 
 ## Open questions
 None. Decided with the owner on 2026-12-01:
