@@ -54,17 +54,21 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 - **Automatic grants** on new tables: off. Migrations grant access explicitly.
 - **Automatic RLS** on new tables: on.
 - **Keys:** the publishable (anon) key may go in the web app's config. The service-role key and the database password are held by the owner only and never go to agents, the repo or the app. Never record any key here.
-- **To set in the dashboard, matching `supabase/config.toml`** (not yet done; mark each here when done):
+- **Dashboard settings, matching `supabase/config.toml`** (confirmed by the owner on 2026-11-29 unless marked):
   - TOTP MFA: enroll and verify on.
   - Anonymous sign-ins: off.
   - Passwords: minimum length 12; require the current password to change it; secure password change (email reauthentication) off.
-  - Email: "Secure email change" on, so an email change needs confirmation from both addresses (and never completes, since the pilot sends no email).
   - MFA: at most 1 enrolled factor per user.
+  - Sessions: the AAL1 session limit is set.
   - GraphQL: off.
   - Organization settings: the Supabase AI assistant and data sharing with AI providers off.
+  - Email: "Secure email change" on, so an email change needs confirmation from both addresses (and never completes, since the pilot sends no email). _(verify)_
+- **Migrations:** the #10 migration (`supabase/migrations/20261129120000_pilot_schema.sql`) was applied by hand in the hosted SQL Editor on 2026-11-29, after checking that the hosted storage schema has `storage.objects.archived_at`, `storage.objects.is_delete_marker` and `storage.buckets.versioning_status`.
 - **Staff accounts:** the owner creates them in the dashboard with a temporary password, marked confirmed. The pilot sends no auth emails (ADR 0015 note, 2026-11-29). The `firm_members` row is added only after the owner witnesses the TOTP enrollment and sees exactly one factor; the steps are in `docs/tasks/2026-11-29-pilot-contracts.md`.
 - The private storage bucket is created by the api lane's migration, applied by the owner.
 
-## Accounts to create for the pilot (not yet done)
+## Cloudflare Pages (pilot, ADR 0015)
 
-- A Cloudflare Pages project for the web app (free plan). Record the account and project name here.
+- **Project:** `crinkl`, free plan. Build root `web/`.
+- **Production URL:** `crinkl.pages.dev`.
+- **Environment:** the only key is the Supabase publishable (anon) key. Never the service-role key or the database password.

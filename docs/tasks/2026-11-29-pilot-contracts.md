@@ -1,10 +1,15 @@
 # Pilot contract: tables, storage, RLS, accounts, lanes
 
 **Date:** 2026-11-29
-**Status:** approved (owner scaffold PR, `docs/tasks/2026-11-29-pilot-scaffold.md`)
+**Status:** approved (owner scaffold PR, `docs/tasks/2026-11-29-pilot-scaffold.md`). Amended 2026-11-29 (#10 departures) and 2026-12-01 (payment fields), owner-approved.
 **Applies to:** the api lane (`supabase/migrations/`, `supabase/tests/`) and the web lane (`web/`). Source: [ADR 0015](../decisions/0015-pilot-stack.md).
 
 This is the shared contract both lanes build against. It is owner-only (`lanes.toml`, CODEOWNERS): a lane that needs it changed proposes the change in its PR description, and the owner edits this file.
+
+## Amendments
+
+- **2026-11-29, owner-approved:** #10's four departures, built in PR #10 ([spec](2026-11-29-pilot-schema.md), "Owner decisions during the session"): two indexes; the confirmed-photo lock trigger; its function, a second security definer function; versioning pinned off and archived objects ignored. See [Indexes](#indexes), [Storage](#storage) and the audit and lock triggers under [RLS and grants](#rls-and-grants).
+- **2026-12-01, owner decision:** the payment fields `payment_method`, `card_last4` and `card_brand` on `receipts`. See [Payment fields](#payment-fields). Not built yet: the api lane, then the web lane ([Who builds what](#who-builds-what)).
 
 ## Tables
 
@@ -15,17 +20,42 @@ All in `public`. Every id is `uuid primary key default gen_random_uuid()` unless
 | `firms` | `id`, `name text not null` | Written by the owner only. |
 | `firm_members` | `firm_id uuid not null → firms`, `user_id uuid not null → auth.users on delete cascade`; PK `(firm_id, user_id)` | Written by the owner only (dashboard or migration). No role column: staff roles are an open question in the brief. |
 | `clients` | `id`, `firm_id uuid not null → firms`, `name text not null`, `created_by uuid not null default auth.uid()`; `unique (id, firm_id)` | |
-| `receipts` | `id`, `firm_id uuid not null`, `client_id uuid not null`, `vendor text`, `receipt_date date`, `total_cents bigint check (total_cents >= 0)`, `status text not null default 'draft' check (status in ('draft', 'confirmed'))`, `storage_path text not null unique`, `created_by uuid not null default auth.uid()`, `updated_at timestamptz not null default now()` (set by a `before update` trigger, `security invoker`) | FK `(client_id, firm_id) → clients (id, firm_id)`, so a receipt can't point at another firm's client. Check `storage_path = firm_id::text || '/' || client_id::text || '/' || id::text || '.jpg'`. `vendor`, `receipt_date`, `total_cents` are nullable: OCR may find nothing and staff fill them in. `draft` = prefilled, not yet checked by staff; `confirmed` = staff checked the fields. **A confirmed receipt is locked:** staff can no longer change it, delete it or its photo; the owner fixes it in the dashboard if needed. |
+| `receipts` | `id`, `firm_id uuid not null`, `client_id uuid not null`, `vendor text`, `receipt_date date`, `total_cents bigint check (total_cents >= 0)`, `payment_method text`, `card_last4 text`, `card_brand text` (checks in [Payment fields](#payment-fields)), `status text not null default 'draft' check (status in ('draft', 'confirmed'))`, `storage_path text not null unique`, `created_by uuid not null default auth.uid()`, `updated_at timestamptz not null default now()` (set by a `before update` trigger, `security invoker`) | FK `(client_id, firm_id) → clients (id, firm_id)`, so a receipt can't point at another firm's client. Check `storage_path = firm_id::text || '/' || client_id::text || '/' || id::text || '.jpg'`. `vendor`, `receipt_date`, `total_cents` and the payment fields are nullable: OCR may find nothing and staff fill them in. A receipt can't be confirmed while `payment_method` is null. `draft` = prefilled, not yet checked by staff; `confirmed` = staff checked the fields. **A confirmed receipt is locked:** staff can no longer change it, delete it or its photo; the owner fixes it in the dashboard if needed. |
 | `audit_log` | `id bigint generated always as identity primary key`, `firm_id uuid not null`, `actor uuid`, `table_name text not null`, `row_id uuid not null`, `action text not null check (action in ('insert', 'update', 'delete'))`, `at timestamptz not null default now()` | Append-only. Never stores receipt text, amounts or vendor names. No `created_at` (it has `at`). |
 
 Money is integer cents. Single currency (USD) in the pilot.
+
+### Payment fields
+
+Owner decision 2026-12-01. All three are nullable `text` columns on `receipts`, enforced by check constraints:
+
+| Column | Allowed values | Checks |
+|---|---|---|
+| `payment_method` | null, `cash`, `credit_card`, `debit_card`, `check`, `other`, `unknown` | `payment_method in (...)`; `status = 'draft' or payment_method is not null` (a receipt can't be confirmed while it's null) |
+| `card_last4` | null or exactly 4 ASCII digits | `card_last4 ~ '^[0-9]{4}$'` (use `[0-9]`, not `\d`); `card_last4 is null or coalesce(payment_method in ('credit_card', 'debit_card'), false)` |
+| `card_brand` | null, `visa`, `mastercard`, `amex`, `discover` | `card_brand in (...)`; `card_brand is null or coalesce(payment_method in ('credit_card', 'debit_card'), false)` |
+
+- **NULL in checks:** a check passes when its expression is NULL. Without the `coalesce`, `payment_method in (...)` is NULL for a null method, so a card field with no method would be accepted. Keep the `coalesce` (or an explicit `payment_method is not null and ...`).
+- **Never a full card number** (CLAUDE.md rule 3, ADR 0005). The 4-digit check makes a longer value impossible to store.
+- Column-level insert and update grants (below). Locked once the receipt is confirmed, like the other fields: the update policy already allows only drafts.
+- Never written to `audit_log`; its columns don't change.
+- **Existing rows:** the migration first sets `payment_method = 'unknown'` on every confirmed receipt where it's null (the owner's test receipts on the hosted project), then adds the checks. It runs as `postgres`, so the audit trigger writes one `update` row per backfilled receipt with a null actor, and the `updated_at` trigger sets `updated_at` on those rows. Both are expected; the lock applies to staff, not to the owner's migration.
+
+## Indexes
+
+Beyond primary keys and unique constraints:
+- `firm_members (user_id)`: every membership check looks up the user's firms. (#10, 2026-11-29.)
+- `receipts (client_id, firm_id)`: the composite foreign key to `clients`. (#10, 2026-11-29.)
+- `receipts (firm_id, client_id, card_last4)`: archive search by card. (Payment fields, 2026-12-01.)
 
 ## Storage
 
 - One **private** bucket, `receipts`, created in a migration: `public = false`, `allowed_mime_types = ['image/jpeg']`, `file_size_limit = 2097152` (2 MB). Processed images are about 100–300 KB.
 - Object name: `{firm_id}/{client_id}/{receipt_id}.jpg`, the same string as `receipts.storage_path`.
 - Reads use signed URLs that expire in **300 seconds or less**. No public URLs.
-- An object exists only for a `draft` or `confirmed` receipt row with the same `storage_path`, and a confirmed receipt always has its object. The policies enforce it: uploads need the draft row first; a row can be deleted only once its photo is gone; a receipt can be confirmed only once its photo exists.
+- An object exists only for a `draft` or `confirmed` receipt row with the same `storage_path`, and a confirmed receipt always has its object (except through a rare race between confirming and deleting the photo, a known #10 gap; see the 2026-11-29 journal). The policies enforce it: uploads need the draft row first; a row can be deleted only once its photo is gone; a receipt can be confirmed only once its photo exists.
+- **Versioning stays off** (#10, 2026-11-29): the migration pins `versioning_status = 'DISABLED'` on the bucket. Every photo-exists check (`exists (select 1 from storage.objects o ...)`) also requires `o.archived_at is null and not o.is_delete_marker`, so an archived object or a delete marker never counts as a photo.
+- **A confirmed receipt's photo is locked for every role** (#10, 2026-11-29). RLS alone can't do it: the Storage API checks an upsert against RLS before the photo exists, then writes later as `service_role`, which bypasses RLS (for example through a signed upload URL, valid for 2 hours). So a `before update` trigger on `storage.objects`, `receipts_lock_confirmed_photo`, rejects the update when the matching receipt (by old or new name) is confirmed. Drafts are untouched. Its function is described under "Security definer functions" below.
 - Realtime is not used in the pilot (the CSP has no `wss:` origin).
 
 ## RLS and grants
@@ -41,17 +71,19 @@ Every policy is `to authenticated` and includes **aal2**. RLS is enabled on ever
 | `firms` | member of `id` | none | none | none |
 | `firm_members` | `user_id = (select auth.uid())` (own rows only) | none | none | none |
 | `clients` | member of `firm_id` | member of `firm_id` and `created_by = (select auth.uid())` | member of `firm_id` (using and with check); only `name` is updatable (column grant) | none in the pilot |
-| `receipts` | member of `firm_id` | member of `firm_id`, `created_by = (select auth.uid())` and `status = 'draft'` | using: member of `firm_id` and `status = 'draft'`; with check: member of `firm_id` and (`status = 'draft'` or `exists (select 1 from storage.objects o where o.bucket_id = 'receipts' and o.name = receipts.storage_path)`), so a receipt is confirmed only once its photo exists. Only `vendor`, `receipt_date`, `total_cents`, `status` are updatable (column grant). Setting `confirmed` is the last edit. | member of `firm_id`, `status = 'draft'` and `not exists (select 1 from storage.objects o where o.bucket_id = 'receipts' and o.name = receipts.storage_path)` (photo first, then row) |
+| `receipts` | member of `firm_id` | member of `firm_id`, `created_by = (select auth.uid())` and `status = 'draft'` | using: member of `firm_id` and `status = 'draft'`; with check: member of `firm_id` and (`status = 'draft'` or `exists (select 1 from storage.objects o where o.bucket_id = 'receipts' and o.name = receipts.storage_path and o.archived_at is null and not o.is_delete_marker)`), so a receipt is confirmed only once its photo exists. Only `vendor`, `receipt_date`, `total_cents`, `payment_method`, `card_last4`, `card_brand`, `status` are updatable (column grant). Setting `confirmed` is the last edit. | member of `firm_id`, `status = 'draft'` and `not exists (select 1 from storage.objects o where o.bucket_id = 'receipts' and o.name = receipts.storage_path and o.archived_at is null and not o.is_delete_marker)` (photo first, then row) |
 | `audit_log` | none (the owner reads it in the dashboard) | none | none | none |
 | `storage.objects`, bucket `receipts` | path segment 1 is a member firm and segment 2 is a client of that firm | a `receipts` row exists with `storage_path = name`, `status = 'draft'`, `created_by = (select auth.uid())`, in a member firm | none (no overwrite) | a `receipts` row exists with `storage_path = name` and `status = 'draft'`, in a member firm |
 
 For storage, check `bucket_id = 'receipts'` in every policy and compare path segments as text, never by casting to uuid (Postgres doesn't promise to evaluate `bucket_id` first, and a bad cast raises an error). Always qualify the object's name as `objects.name` inside storage policies: `clients` and `firms` also have a `name` column, and an unqualified `name` in a subquery on them means *their* name. Example: `exists (select 1 from public.clients c where c.firm_id::text = (storage.foldername(objects.name))[1] and c.id::text = (storage.foldername(objects.name))[2])`. The `exists` checks on `receipts` and `storage.objects` run under the user's own RLS.
 
-**Audit triggers:** `after insert or update or delete` row triggers on `clients` and `receipts` call one function, `private.audit_write()`. It is `security definer`, owned by `postgres`, `set search_path = ''`, lives in the `private` schema (not exposed through the Data API), and writes only `firm_id`, `auth.uid()`, the table name, the row id and the action. `EXECUTE` on it is revoked from `public`, `anon` and `authenticated`. This is the only `security definer` function in the pilot. The `updated_at` trigger function is `security invoker`, in `private`, with `EXECUTE` revoked the same way.
+**Audit triggers:** `after insert or update or delete` row triggers on `clients` and `receipts` call one function, `private.audit_write()`. It is `security definer`, owned by `postgres`, `set search_path = ''`, lives in the `private` schema (not exposed through the Data API), and writes only `firm_id`, `auth.uid()`, the table name, the row id and the action. `EXECUTE` on it is revoked from `public`, `anon` and `authenticated`.
+
+**Security definer functions:** there are exactly two (the second added by #10, 2026-11-29): `private.audit_write()` and `private.block_confirmed_photo_update()`, the confirmed-photo lock trigger's function. The lock function needs `security definer` because `service_role` has no `select` on `public.receipts`. It follows the same rules: owned by `postgres`, `set search_path = ''`, in `private`, `EXECUTE` revoked from `public`, `anon` and `authenticated`. Any further one needs an owner decision. The `updated_at` trigger function is `security invoker`, in `private`, with `EXECUTE` revoked the same way.
 
 **Grants:** automatic grants are off in `crinkl-pilot`, so migrations grant explicitly:
 - The local stack matches this: `supabase/config.toml` sets `auto_expose_new_tables = false`. Even with that setting, a fresh local database still grants `TRUNCATE`, `REFERENCES` and `TRIGGER` on new tables to `anon` and `authenticated` (checked 2026-11-29; `TRUNCATE` ignores RLS). So migrations `revoke all` on each new table from `anon` and `authenticated` before granting, which makes them correct whatever the setting.
-- `authenticated`, the complete list for `public` tables: `select` on `firms` and `firm_members`; `select`, `insert (id, firm_id, name)` and `update (name)` on `clients`; `select`, `insert (id, firm_id, client_id, vendor, receipt_date, total_cents, status, storage_path)`, `delete` and `update (vendor, receipt_date, total_cents, status)` on `receipts`. Insert grants leave out `created_by`, `created_at` and `updated_at`, so their defaults always apply and can't be backdated or forged. Nothing on `audit_log`.
+- `authenticated`, the complete list for `public` tables: `select` on `firms` and `firm_members`; `select`, `insert (id, firm_id, name)` and `update (name)` on `clients`; `select`, `insert (id, firm_id, client_id, vendor, receipt_date, total_cents, payment_method, card_last4, card_brand, status, storage_path)`, `delete` and `update (vendor, receipt_date, total_cents, payment_method, card_last4, card_brand, status)` on `receipts`. Insert grants leave out `created_by`, `created_at` and `updated_at`, so their defaults always apply and can't be backdated or forged. Nothing on `audit_log`.
 - `storage.objects` grants belong to the Supabase platform (they include `update` for `anon` and `authenticated`). Migrations don't change them; the RLS policies above are the only control there.
 - `anon`: nothing on any `public` table or sequence. Migrations revoke all on `audit_log`'s identity sequence from `anon` and `authenticated`.
 - Functions: `revoke execute on all functions in schema public from public, anon`, and for future functions `alter default privileges for role postgres revoke execute on functions from public` (no `in schema`: schema-level defaults can only add to the global ones) plus `alter default privileges for role postgres in schema public revoke execute on functions from anon`.
@@ -71,12 +103,25 @@ Plus:
 - Grants are exactly the list above: pgTAP `table_privs_are` and `column_privs_are` for `anon` and `authenticated` on every `public` table, and `sequence_privs_are` on `audit_log`'s sequence. No grant tests on `storage.objects` (platform grants); its storage tests cover update/upsert and `anon` being denied.
 - Inserting a `created_by`, `created_at` or `updated_at` value is denied.
 - Updating `id`, `firm_id`, `client_id`, `storage_path`, `created_by` or `created_at` on receipts, or anything but `name` on clients, is denied.
-- A `confirmed` receipt can't be updated (including back to `draft`) or deleted, and its photo can't be deleted or re-uploaded.
+- A `confirmed` receipt can't be updated (including back to `draft`) or deleted, and its photo can't be deleted or re-uploaded. The photo can't be updated even as `service_role` (the lock trigger), while a draft's photo still can.
+- An archived object or a delete marker at a receipt's path doesn't count as its photo (confirm denied; row delete allowed). The bucket's `versioning_status` is `DISABLED`.
+- Exactly two security definer functions exist outside the platform schemas: `private.audit_write()` and `private.block_confirmed_photo_update()`.
 - An upload to a path with no matching draft row, or to another user's draft, is denied; deleting a draft's photo, then its row, works; deleting a draft row while its photo exists is denied.
 - Confirming a receipt that has no photo is denied.
 - A receipt can't reference another firm's client (FK), and a mismatched `storage_path` is rejected (check).
 - `audit_log`: insert, update and delete on clients and receipts each write one row with the right actor and action; `authenticated` can't select, update or delete audit rows; no audit column holds a vendor, amount or text.
 - No function in `public` is executable by `anon`: a query over `pg_proc` with `has_function_privilege('anon', oid, 'execute')`, so functions added later are covered too.
+
+Payment fields (2026-12-01):
+- `card_last4 = '1234'` is accepted with `credit_card` and with `debit_card`.
+- Rejected values for `card_last4`: a 16-digit number such as `'4111111111111111'`, `'123'`, `'12345'`, `'abcd'`, `' 1234'`, `'12 34'`, `'1234'` followed by a newline, and non-ASCII digits such as `'١٢٣٤'`.
+- `card_last4` and `card_brand` are each rejected with `cash`, `check`, `other`, `unknown` and a null method.
+- Values outside the lists are rejected for `payment_method` and `card_brand`.
+- Confirming a receipt with a null `payment_method` is rejected; inserting a draft with it null works.
+- On a confirmed receipt, updating `payment_method`, `card_last4` or `card_brand` is denied.
+- The grant tests (`column_privs_are`) include the three columns for insert and update.
+- The backfill: a confirmed receipt with a null method ends up `unknown`.
+- The index on `receipts (firm_id, client_id, card_last4)` exists.
 
 ## Staff accounts (no email in the pilot)
 
@@ -101,7 +146,7 @@ Plus:
 2. Generate `receipt_id` with `crypto.randomUUID()`.
 3. Insert the `receipts` row as `draft` with its `storage_path`.
 4. Upload the processed JPEG to that path (no upsert).
-5. Run OCR and save the prefilled fields; staff fix them and set `confirmed`, which locks the receipt.
+5. Run OCR and save the prefilled fields (vendor, date, total, payment method, card brand, card last 4); staff fix them, choose a payment method, and set `confirmed`, which locks the receipt.
 6. If the upload fails, delete the row. If the photo did land (the error came after the write), delete the photo first, then the row.
 
 **Deleting a draft:** delete the photo first, then the row (the storage delete policy needs the draft row). A confirmed receipt can't be deleted by staff.
@@ -109,13 +154,20 @@ Plus:
 ## Who builds what
 
 - **api lane** (`supabase/migrations/`, `supabase/tests/`): every table, constraint, grant, RLS policy, the bucket and its storage policies, the audit trigger, and every test above. Runs `supabase test db` locally (Docker).
+  - Payment fields (2026-12-01): a new migration with the three columns, their checks, the backfill, the index and the grants, plus the payment-field tests above.
+  - Also in that PR: the delete-marker test (a delete marker at a receipt's path doesn't count as its photo). #10's migration checks it, but #10 tested only the archived-object case.
 - **web lane** (`web/`, except owner-only files):
-  - Routes: sign-in; first login (TOTP enrollment, then password change); MFA verify on later sign-ins; change password; clients; capture; archive (search and filter by client, vendor, date, status). No email-based flows.
+  - Routes: sign-in; first login (TOTP enrollment, then password change); MFA verify on later sign-ins; change password; clients; capture; archive (search and filter by client, vendor, date, status, and from 2026-12-01 payment method, card brand and card last 4). No email-based flows.
   - Photo processing and the EXIF-stripping test (a synthetic fixture with EXIF comes out without it).
   - Tesseract.js prefill with the self-hosted assets (`web/CLAUDE.md`).
   - Signed URLs of 300 seconds or less.
   - A Playwright spec proving the app requests no origin other than itself and Supabase.
   - TypeScript types written by hand from this contract until `supabase gen types` can run against the api lane's migrations.
+  - Payment fields (2026-12-01):
+    - **Review screen:** a payment method select. Brand and last 4 are hidden and cleared when the method is `cash`, `check`, `other` or `unknown`. Confirm is disabled while the method is empty. Last 4 accepts exactly 4 digits.
+    - **OCR prefill:** `CASH` → `cash`, `CREDIT` → `credit_card`, `DEBIT` → `debit_card`. Brand from `VISA`, `MASTERCARD` or `MC`, `AMEX` or `AMERICAN EXPRESS`, `DISCOVER`. A brand alone doesn't choose credit or debit; staff choose. Last 4 only from a masked run (`X`, `*` or `#`, then 4 digits, as in `XXXX1234`), keeping only the 4 digits. When OCR finds a brand or last 4 but no method, the form shows them and asks staff to choose credit or debit; they are saved only with a card method, because the database rejects them otherwise. OCR text is never stored or logged.
+    - **Archive:** filters by payment method, card brand and card last 4.
+    - Types in `web/src/lib/types.ts`, and unit tests for the prefill parser on synthetic strings only.
 - **owner:**
   - The hosted project's auth settings in the dashboard: sign-ups off, anonymous sign-ins off, OAuth off, TOTP on with at most 1 factor per user, secure password change off, require current password on, minimum password length 12, GraphQL off. The Supabase AI assistant and any data sharing with AI providers off in the organization settings.
   - Onboarding staff in the order above; resetting lost factors and passwords; offboarding; fixing or removing confirmed receipts in the dashboard when needed.
