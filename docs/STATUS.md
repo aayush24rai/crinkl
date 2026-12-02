@@ -13,7 +13,7 @@ This is the single place to answer "where are we, and what's next?" Details live
   - The pilot database (#10): tables, RLS, grants, the receipts bucket, the audit trigger, and pgTAP tests.
   - The pilot web app (#11): sign-in with TOTP, first login, clients, capture, OCR prefill, review, and the archive.
   - The Safari photo fix (#12): photos upload in Safari and on iPhones, including HEIC.
-- **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done except one item to verify, and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date).
+- **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date).
 - **Decided, not built:** payment fields on receipts (method, card brand, card last 4), owner decision 2026-12-01, in the [pilot contract](tasks/2026-11-29-pilot-contracts.md#payment-fields).
 - **Current goal:** a managed-services **pilot** for the firm by Tue 2026-12-01, decided 2026-11-29 ([journal](journal/2026-11-29.md)). The stack is [ADR 0015](decisions/0015-pilot-stack.md) (#8). The data and RLS contract is [docs/tasks/2026-11-29-pilot-contracts.md](tasks/2026-11-29-pilot-contracts.md) (#9).
 
@@ -41,7 +41,7 @@ This is the single place to answer "where are we, and what's next?" Details live
 2. ✅ **Owner:** Supabase project `crinkl-pilot` and Cloudflare Pages project `crinkl` created ([manual-config.md](manual-config.md)). Agents never get the Supabase service-role key or the database password.
 3. ✅ **Owner docs PR** (#8): ADR 0015, notes on ADRs 0001, 0005 and 0007, the Pilot section in the roadmap and brief, the web and api lanes active in `lanes.toml`, JavaScript dependency files owner-only, the documentation rules in CLAUDE.md, the stale docs fixed.
    - ✅ **Owner:** web dependency list approved; added by the owner in #9.
-4. ✅ **Contracts PR** (#9): tables, storage layout, RLS, grants, required tests, staff onboarding, who builds what. ✅ The hosted dashboard checklist (one item left to verify; see Deferred).
+4. ✅ **Contracts PR** (#9): tables, storage layout, RLS, grants, required tests, staff onboarding, who builds what. ✅ The hosted dashboard checklist.
 5. ✅ **Lanes in parallel**, via `tools/lane-session.sh`:
    - **api** (#10): migrations, RLS policies, isolation tests. Every table has RLS plus a test.
    - **web** (#11): the mobile-first UI (Vite + React + TypeScript, ADR 0015).
@@ -78,13 +78,13 @@ This is the single place to answer "where are we, and what's next?" Details live
 - **Eval data:** check the CORD and SROIE licenses before use.
 - **Bot token:** renew crinkl-bot's token by 2026-12-27.
 - **typescript-eslint:** bump `web/` from 8.72.2 to 8.74.0 or later once 8.74.0 is 14 days old. It fixes a moderate `minimatch` advisory in this dev-only lint tool (accepted for now; it reads only our own config).
-- **Hosted auth settings (owner):** verify that "Secure email change" is on in `crinkl-pilot`; the rest of the checklist is done ([manual-config.md](manual-config.md)).
 - **MVP backlog from the pilot** (details in the [roadmap](roadmap.md)):
   - HEIC in Chromium desktop browsers: needs a self-hosted decoder (owner dependency decision, 14-day rule, license check). Pilot workaround: Safari on a Mac, or the iPhone camera set to "Most Compatible".
   - OCR date misreads: collect synthetic examples for the eval harness.
   - A per-client card list for matching (MVP).
+  - Per-person staff accounts through plus-addressing on the firm's one work email, never a shared account; up to 5 staff at once.
+  - Edit-conflict protection when two staff edit the same receipt (an optimistic check on `updated_at`).
 - **#10 known gaps** (2026-11-29 journal): the confirm/delete race, signed-URL expiry enforced only by the client, no text length limits. The delete-marker test goes in the api lane's payment-fields PR.
-- **`supabase/CLAUDE.md` (owner-only):** line 17 still allows only the audit trigger as a security definer function. The contract now has two (#10). Update it before the api lane's payment-fields session.
 
 ## Where things live
 

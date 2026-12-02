@@ -50,6 +50,8 @@ Found while running the pilot (2026-12-01). Each is picked up in the phase named
 - **HEIC in Chromium desktop browsers.** Chrome and Edge on desktop can't decode HEIC, so the app rejects it there. A fix needs a self-hosted decoder: an owner dependency decision, the 14-day rule, and a license check. Pilot workaround: use Safari on a Mac, or set the iPhone camera to "Most Compatible" (JPEG).
 - **OCR date misreads.** The real-iPhone test misread a date (fixed by hand). Collect synthetic examples of misread dates for the eval harness (Phases 1.1 and 3.7).
 - **A per-client card list for matching.** The cards (brand and last 4) each client uses, built from confirmed receipts, so card matching can tell clients' cards apart (Phase 4.2).
+- **Per-person staff accounts.** Each staff member gets their own account through plus-addressing on the firm's one work email (for example `office+name@...`), never a shared account. Up to 5 staff at once (Phase 5.2).
+- **Edit-conflict protection.** When two staff edit the same receipt, the second save fails instead of overwriting: an optimistic check on `updated_at` (Phase 6.4).
 
 ### Phase 2: Statement ingestion (library lane)
 - **2.1** PDF parser for 1–2 bank layouts → normalized transactions (which banks: open question in the brief). Statements arrive as PDFs, so this comes first (ADR 0014).

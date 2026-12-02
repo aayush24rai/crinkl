@@ -14,7 +14,7 @@ Everything else is denied, including `supabase/config.toml`, `supabase/seed.sql`
 - **RLS on every table**, and every table and the storage bucket has tests: what a member may do, cross-firm denial, `aal1` denial, and `anon` can do nothing. A missing policy is a data leak.
 - **aal2 in every policy:** `(select auth.jwt() ->> 'aal') = 'aal2'`.
 - **Membership** is checked through `auth.uid()` and `firm_members`. No policy lets `authenticated` insert, update or delete `firms` or `firm_members`.
-- **API surface:** no `security definer` function except the audit trigger function in the contract; no views without `security_invoker`; revoke `EXECUTE` from `public` and `anon`; grant `authenticated` only what the policies need; grant `anon` nothing.
+- **API surface:** no `security definer` function except the two the contract names (`private.audit_write()` and `private.block_confirmed_photo_update()`); any other needs an owner decision; no views without `security_invoker`; revoke `EXECUTE` from `public` and `anon`; grant `authenticated` only what the policies need; grant `anon` nothing.
 - **audit_log** is append-only and never holds receipt text, amounts or vendor names.
 - **Storage:** the `receipts` bucket is private, JPEG only, 2 MB limit; object paths are `{firm_id}/{client_id}/{receipt_id}.jpg`. Uploads and deletes are tied to a draft receipt row; a confirmed receipt and its photo are locked.
 - **Grants:** local automatic grants are off, like the hosted project. Grant exactly the contract's list, column-level for inserts and updates, and test it with `table_privs_are`, `column_privs_are` and `sequence_privs_are`. Don't touch `storage.objects` grants (platform-owned).
