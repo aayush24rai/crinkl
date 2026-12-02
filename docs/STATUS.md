@@ -8,7 +8,11 @@ This is the single place to answer "where are we, and what's next?" Details live
 
 - **Phase 0.2** (tooling, public-repo hygiene): done.
 - **Phase 0.3** (agent infrastructure): PR A (#5) and PR B (#7) merged. The GitHub settings for 0.3 are done; see [manual-config.md](manual-config.md). Remaining: PR C, the red-team run, PR D (agent log), PR E (ADR 0013).
-- **Product code:** the pilot scaffold (#9): the `web/` app shell, `supabase/` config, the pilot contract and the web and api lane files. No migrations or UI yet.
+- **Product code:**
+  - The pilot scaffold (#9): the `web/` app shell, `supabase/` config, the pilot contract, and the web and api lane files.
+  - The pilot database (#10): tables, RLS, grants, the receipts bucket, the audit trigger, and pgTAP tests.
+  - The pilot web app (#11): sign-in with TOTP, first login, clients, capture, OCR prefill, review, and the archive.
+  - The Safari photo fix (#12): photos upload in Safari and on iPhones, including HEIC.
 - **Current goal:** a managed-services **pilot** for the firm by Tue 2026-12-01, decided 2026-11-29 ([journal](journal/2026-11-29.md)). The stack is [ADR 0015](decisions/0015-pilot-stack.md) (#8). The data and RLS contract is [docs/tasks/2026-11-29-pilot-contracts.md](tasks/2026-11-29-pilot-contracts.md) (#9).
 
 ## Merged PRs
@@ -24,6 +28,8 @@ This is the single place to answer "where are we, and what's next?" Details live
 | crinkl #7 | Phase 0.3 PR B: CODEOWNERS, lane-scope CI job |
 | crinkl #8 | Pilot owner docs: ADR 0015, documentation rules, web and api lanes |
 | crinkl #9 | Pilot scaffold: web app, Supabase config, pilot contract (owner-only), lane files, web CI job |
+| crinkl #10 | Pilot database: tables, RLS, grants, receipts bucket, audit trigger, pgTAP tests |
+| crinkl #11 | Pilot web app: sign-in with TOTP, first login, clients, capture, OCR prefill, review, archive |
 | crinkl #12 | Safari photo fix: strip encoder metadata, iOS-safe decode of large photos, HEIC; Playwright in Chromium and WebKit in CI |
 | agent-setup #1 | Commit and PR attribution off; incremental reviewers |
 
