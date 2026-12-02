@@ -35,11 +35,11 @@ Done means:
 ## Owner decisions (2026-12-01)
 - **"Check this" marks** live in memory only, in a per-receipt map like the card hints (`web/src/receipts/checkMarks.ts`, next to `cardHints.ts`). They are never in browser storage. A reload loses them. A mark clears when staff edit that field, or when the receipt is saved.
 - **Adaptive threshold** is on by default, behind one constant (`OCR_ADAPTIVE_THRESHOLD` in `web/src/photo/ocrImage.ts`). Set it to `false` for contrast only (grayscale plus stretch), if real iPhone photos read worse, since Tesseract's own binarization sometimes does better on grayscale.
+- **CHECK is not a method word for the Amex rule** (owner, 2026-12-01). On restaurant receipts "check" usually means the bill, so `AMEX TEND` + `CHECK 5.00` gives `credit_card`. GIFT CARD and EBT are not method words either; only CASH, CREDIT and DEBIT are.
 - **Cut-offs:** drop below 50, "Check this" below 80. These are starting values, not yet tuned on real receipts.
 - **Contract change, owner to amend:** fixes 4a (an unmasked last 4 after a brand) and 4b (Amex → credit card when no other method word is on the receipt) depart from the [pilot contract](2026-11-29-pilot-contracts.md#payment-fields)'s "last 4 only from a masked run" and "a brand alone doesn't choose credit or debit". The contract is owner-only. The PR proposes the wording.
 
 ## Open for the owner
-- **Amex with CHECK, GIFT CARD or EBT:** the parser knows only CASH, CREDIT and DEBIT as method words, so `AMEX TEND` + `CHECK 5.00` still gives `credit_card`. "CHECK" often means the bill on restaurant receipts, so adding it would blank the method on most Amex restaurant receipts. Left as is, pending an owner call.
 - **Memory on iPhones:** the OCR copy peaks at about 3 × 67 MB on the main thread plus Tesseract's own copies. Not measured on a real iPhone. If a batch of 10 or more photos crashes the tab, cap the OCR copy (for example 8 MP).
 
 ## Context

@@ -304,6 +304,10 @@ describe('card after a brand, tender lines, Amex', () => {
     expect(method('AMEX', 'CREDIT')).toBe('credit_card');
   });
 
+  test('CHECK is not a method word: Amex on a restaurant check is still credit card (owner, 2026-12-01)', () => {
+    expect(method('GUEST CHECK #12', 'AMEX TEND 5.00', 'CHECK 5.00')).toBe('credit_card');
+  });
+
   test('Amex with CASH or DEBIT leaves the method for staff to choose', () => {
     expect(parsePayment(['WE ACCEPT AMEX', 'CASH 20.00'])).toEqual({
       payment_method: null,
