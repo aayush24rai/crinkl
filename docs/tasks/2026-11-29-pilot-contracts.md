@@ -9,7 +9,8 @@ This is the shared contract both lanes build against. It is owner-only (`lanes.t
 ## Amendments
 
 - **2026-11-29, owner-approved:** #10's four departures, built in PR #10 ([spec](2026-11-29-pilot-schema.md), "Owner decisions during the session"): two indexes; the confirmed-photo lock trigger; its function, a second security definer function; versioning pinned off and archived objects ignored. See [Indexes](#indexes), [Storage](#storage) and the audit and lock triggers under [RLS and grants](#rls-and-grants).
-- **2026-12-01, owner decision:** the payment fields `payment_method`, `card_last4` and `card_brand` on `receipts`. See [Payment fields](#payment-fields). Not built yet: the api lane, then the web lane ([Who builds what](#who-builds-what)).
+- **2026-12-01, owner decision:** the payment fields `payment_method`, `card_last4` and `card_brand` on `receipts`. See [Payment fields](#payment-fields). Built in #16 (api lane: migration and pgTAP tests) and #15 (web lane); the migration was applied to the hosted project on 2026-12-01.
+- **2026-12-01, owner decision:** two more OCR prefill rules for the payment fields: the last 4 right after a brand name, and `AMEX` or `AMERICAN EXPRESS` prefilling `credit_card`. See OCR prefill under [Who builds what](#who-builds-what). Not built yet: the web lane.
 
 ## Tables
 
@@ -165,7 +166,7 @@ Payment fields (2026-12-01):
   - TypeScript types written by hand from this contract until `supabase gen types` can run against the api lane's migrations.
   - Payment fields (2026-12-01):
     - **Review screen:** a payment method select. Brand and last 4 are hidden and cleared when the method is `cash`, `check`, `other` or `unknown`. Confirm is disabled while the method is empty. Last 4 accepts exactly 4 digits.
-    - **OCR prefill:** `CASH` → `cash`, `CREDIT` → `credit_card`, `DEBIT` → `debit_card`. Brand from `VISA`, `MASTERCARD` or `MC`, `AMEX` or `AMERICAN EXPRESS`, `DISCOVER`. A brand alone doesn't choose credit or debit; staff choose. Last 4 only from a masked run (`X`, `*` or `#`, then 4 digits, as in `XXXX1234`), keeping only the 4 digits. When OCR finds a brand or last 4 but no method, the form shows them and asks staff to choose credit or debit; they are saved only with a card method, because the database rejects them otherwise. OCR text is never stored or logged.
+    - **OCR prefill:** `CASH` → `cash`, `CREDIT` → `credit_card`, `DEBIT` → `debit_card`; more than one of these words gives null. Brand from `VISA`, `MASTERCARD` or `MC`, `AMEX` or `AMERICAN EXPRESS`, `DISCOVER`; more than one brand gives null. When the brand is Amex (owner decision 2026-12-01): with no method word, or with only `CREDIT` → `credit_card`; with only `DEBIT` → `debit_card`; with `CASH`, or with more than one method word → null. Any other brand alone doesn't choose credit or debit; staff choose. Last 4 from a masked run (`X`, `*` or `#`, then 4 digits, as in `XXXX1234`), or (owner decision 2026-12-01) from exactly 4 digits that follow a brand name after whitespace only, on the same line (as in `AMERICAN EXPRESS 1234`), with no digit, `.` or `,` anywhere later on that line (so `AMEX 1234 25.00` gives no last 4). Two different last 4s give null. Only the 4 digits are kept. When OCR finds a brand or last 4 but no method, the form shows them and asks staff to choose credit or debit; they are saved only with a card method, because the database rejects them otherwise. OCR text is never stored or logged.
     - **Archive:** filters by payment method, card brand and card last 4.
     - Types in `web/src/lib/types.ts`, and unit tests for the prefill parser on synthetic strings only.
 - **owner:**
