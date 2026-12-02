@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CapturePage } from '../capture/CapturePage';
 import { SIGNED_URL_SECONDS } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
+import type { OcrResult } from '../ocr/parse';
 import { PhotoRejected } from '../photo/process';
 import { CLIENT_ID, draftReceipt, FIRM_ID, fakeSupabase, type Op } from '../test/fakeSupabase';
 import { renderWith } from '../test/render';
 import { captureReceipt, deleteDraft, signedUrl, signedUrls, storagePath } from './api';
 import { cardHint, rememberCardHint } from './cardHints';
+import { checkMarks, rememberCheckMarks } from './checkMarks';
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -26,13 +28,14 @@ const fields: ReceiptFields = {
   card_brand: 'visa',
   card_last4: '1234',
 };
+const read = (f: ReceiptFields, check: OcrResult['check'] = []) => async (): Promise<OcrResult> => ({ fields: f, check });
 const isWrite = (ops: Op[], op: string) => ops.some((o) => o.op === op);
 
 describe('captureReceipt (upload order)', () => {
   test('process → insert draft → upload without upsert → save OCR fields', async () => {
     const fake = fakeSupabase();
     const result = await captureReceipt(
-      { supabase: fake.client, prepare: async () => jpeg, ocr: async () => fields },
+      { supabase: fake.client, prepare: async () => jpeg, ocr: read(fields) },
       FIRM_ID,
       CLIENT_ID,
     );
@@ -48,6 +51,59 @@ describe('captureReceipt (upload order)', () => {
     expect(result.prefilled).toBe(true);
   });
 
+  test('OCR reads after the upload, and the upload is still the processed JPEG', async () => {
+    const fake = fakeSupabase();
+    const ocr = vi.fn(async () => {
+      fake.log.push('ocr');
+      return { fields, check: [] };
+    });
+    await captureReceipt({ supabase: fake.client, prepare: async () => jpeg, ocr }, FIRM_ID, CLIENT_ID);
+    expect(fake.log).toEqual(['db:receipts:insert', 'storage:upload', 'ocr', 'db:receipts:update']);
+    expect(fake.storage.upload.mock.calls[0]![1]).toBe(jpeg);
+    expect(ocr).toHaveBeenCalledWith();
+  });
+
+  test('check marks are kept for prefilled fields only, after the prefill saves', async () => {
+    const fake = fakeSupabase();
+    const result = await captureReceipt(
+      {
+        supabase: fake.client,
+        prepare: async () => jpeg,
+        ocr: read({ ...fields, vendor: null }, ['vendor', 'total_cents']),
+      },
+      FIRM_ID,
+      CLIENT_ID,
+    );
+    expect(checkMarks(result.receiptId)).toEqual(['total_cents']);
+  });
+
+  test('card fields that are neither saved nor kept as a hint get no check marks', async () => {
+    const fake = fakeSupabase();
+    const result = await captureReceipt(
+      {
+        supabase: fake.client,
+        prepare: async () => jpeg,
+        ocr: read({ ...fields, payment_method: 'cash' }, ['card_brand', 'card_last4', 'total_cents']),
+      },
+      FIRM_ID,
+      CLIENT_ID,
+    );
+    expect(checkMarks(result.receiptId)).toEqual(['total_cents']);
+  });
+
+  test('a failed prefill update keeps no check marks', async () => {
+    const fake = fakeSupabase({}, {
+      receipts: (ops) => (isWrite(ops, 'update') ? { data: null, error: { message: 'denied' } } : { data: null, error: null }),
+    });
+    const result = await captureReceipt(
+      { supabase: fake.client, prepare: async () => jpeg, ocr: read(fields, ['total_cents']) },
+      FIRM_ID,
+      CLIENT_ID,
+    );
+    expect(result.prefilled).toBe(false);
+    expect(checkMarks(result.receiptId)).toEqual([]);
+  });
+
   test('a photo that fails processing writes nothing', async () => {
     const fake = fakeSupabase();
     await expect(
@@ -57,7 +113,7 @@ describe('captureReceipt (upload order)', () => {
           prepare: async () => {
             throw new PhotoRejected('unreadable');
           },
-          ocr: async () => fields,
+          ocr: read(fields),
         },
         FIRM_ID,
         CLIENT_ID,
@@ -75,7 +131,7 @@ describe('captureReceipt (upload order)', () => {
     return fake;
   }
   const capture = (fake: ReturnType<typeof fakeSupabase>) =>
-    captureReceipt({ supabase: fake.client, prepare: async () => jpeg, ocr: async () => fields }, FIRM_ID, CLIENT_ID);
+    captureReceipt({ supabase: fake.client, prepare: async () => jpeg, ocr: read(fields) }, FIRM_ID, CLIENT_ID);
 
   test('a failed upload removes the photo, then deletes the row', async () => {
     const fake = failingUpload(() => ({ data: [{ id: 'deleted' }], error: null }));
@@ -114,7 +170,7 @@ describe('captureReceipt (upload order)', () => {
     const fake = fakeSupabase();
     const ocrFields: ReceiptFields = { ...fields, payment_method: null, card_brand: 'amex', card_last4: '9876' };
     const result = await captureReceipt(
-      { supabase: fake.client, prepare: async () => jpeg, ocr: async () => ocrFields },
+      { supabase: fake.client, prepare: async () => jpeg, ocr: read(ocrFields) },
       FIRM_ID,
       CLIENT_ID,
     );
@@ -127,7 +183,7 @@ describe('captureReceipt (upload order)', () => {
   test('with a cash method, card details are neither saved nor kept as a hint', async () => {
     const fake = fakeSupabase();
     const result = await captureReceipt(
-      { supabase: fake.client, prepare: async () => jpeg, ocr: async () => ({ ...fields, payment_method: 'cash' }) },
+      { supabase: fake.client, prepare: async () => jpeg, ocr: read({ ...fields, payment_method: 'cash' }) },
       FIRM_ID,
       CLIENT_ID,
     );
@@ -286,6 +342,34 @@ describe('review page', () => {
     expect(cardHint(id)).toEqual({ card_brand: 'visa', card_last4: '1111' });
   });
 
+  test('fields OCR was unsure of are marked "Check this" until edited or saved', async () => {
+    const id = '00000000-0000-4000-8000-0000000000a4';
+    rememberCheckMarks(id, ['vendor', 'total_cents']);
+    reviewDraft({ id, vendor: 'Sample Cafe', total_cents: 1234 });
+    const vendor = await screen.findByLabelText('Vendor');
+    expect(screen.getAllByText('Check this')).toHaveLength(2);
+    expect(document.getElementById(vendor.getAttribute('aria-describedby')!)?.textContent).toBe('Check this');
+    expect(screen.getByLabelText('Date').getAttribute('aria-describedby')).toBeNull();
+    fireEvent.change(vendor, { target: { value: 'Sample Cafe Two' } });
+    expect(screen.getAllByText('Check this')).toHaveLength(1);
+    expect(vendor.getAttribute('aria-describedby')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+    await screen.findByText('Saved. It still needs to be confirmed.');
+    expect(screen.queryByText('Check this')).toBeNull();
+    expect(checkMarks(id)).toEqual([]);
+  });
+
+  test('choosing cash clears the card fields and their marks', async () => {
+    const id = '00000000-0000-4000-8000-0000000000a5';
+    rememberCheckMarks(id, ['card_brand', 'card_last4']);
+    reviewDraft({ id, payment_method: 'credit_card', card_brand: 'visa', card_last4: '1234' });
+    await screen.findByLabelText('Card last 4');
+    expect(screen.getAllByText('Check this')).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'credit_card' } });
+    expect(screen.queryByText('Check this')).toBeNull();
+  });
+
   test('the confirmed view shows the payment fields', async () => {
     reviewDraft({ status: 'confirmed', payment_method: 'credit_card', card_brand: 'mastercard', card_last4: '5555' });
     expect(await screen.findByText('Credit card')).toBeTruthy();
@@ -300,7 +384,7 @@ describe('capture page', () => {
       clients: () => ({ data: { id: CLIENT_ID, firm_id: FIRM_ID, name: 'Sample Client' }, error: null }),
     });
     const process = vi.fn(async () => jpeg);
-    const ocr = vi.fn(async () => fields);
+    const ocr = vi.fn(read(fields));
     renderWith(
       fake,
       `/clients/${CLIENT_ID}/capture`,
@@ -334,7 +418,7 @@ describe('capture page', () => {
       fake,
       `/clients/${CLIENT_ID}/capture`,
       <Routes>
-        <Route path="/clients/:clientId/capture" element={<CapturePage services={{ process, ocr: async () => fields }} />} />
+        <Route path="/clients/:clientId/capture" element={<CapturePage services={{ process, ocr: read(fields) }} />} />
       </Routes>,
     );
     await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });

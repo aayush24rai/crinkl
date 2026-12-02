@@ -48,10 +48,11 @@ export function cropToRect(box: CropBox, width: number, height: number) {
 export const MAX_PIXELS = 4096 * 4096;
 
 // The size to decode the whole upright photo at: small enough that the cropped part
-// comes out at no more than MAX_SIDE px and the whole image stays within MAX_PIXELS.
-export function decodeSize(width: number, height: number, crop: CropBox) {
+// comes out at no more than `maxSide` px and the whole image stays within MAX_PIXELS.
+// The OCR copy passes Infinity: as many pixels as the limit allows.
+export function decodeSize(width: number, height: number, crop: CropBox, maxSide = MAX_SIDE) {
   const rect = cropToRect(crop, width, height);
-  const scale = Math.min(1, MAX_SIDE / Math.max(rect.width, rect.height), Math.sqrt(MAX_PIXELS / (width * height)));
+  const scale = Math.min(1, maxSide / Math.max(rect.width, rect.height), Math.sqrt(MAX_PIXELS / (width * height)));
   // The epsilon stops float error turning an exact 1600 into 1599; it can't push the
   // area over MAX_PIXELS, because it only rounds up values within 1e-6 of an integer.
   const size = (v: number) => Math.max(1, Math.floor(v * scale + 1e-6));
@@ -91,4 +92,38 @@ function percentile(histogram: Uint32Array, total: number, p: number): number {
     if (seen >= target) return v;
   }
   return 255;
+}
+
+// Local (Bradley) threshold on grayscale RGBA pixels, in place: a pixel turns black
+// when it is more than `sensitivity` darker than the mean of the window around it,
+// and white otherwise. Unlike one global cut-off, it handles a shadow across a
+// photographed receipt. The window is an eighth of the image width.
+export function adaptiveThreshold(data: Uint8ClampedArray, width: number, height: number, sensitivity = 0.15): void {
+  // Integral image: sums of the gray channel. Within MAX_PIXELS, the largest sum
+  // (4096 * 4096 * 255) still fits in 32 bits.
+  const stride = width + 1;
+  const integral = new Uint32Array(stride * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let row = 0;
+    for (let x = 0; x < width; x++) {
+      row += data[(y * width + x) * 4]!;
+      integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1]! + row;
+    }
+  }
+  const half = Math.max(1, Math.floor(width / 16));
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - half);
+    const y1 = Math.min(height, y + half + 1);
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - half);
+      const x1 = Math.min(width, x + half + 1);
+      const count = (x1 - x0) * (y1 - y0);
+      const sum = integral[y1 * stride + x1]! - integral[y0 * stride + x1]! - integral[y1 * stride + x0]! + integral[y0 * stride + x0]!;
+      const i = (y * width + x) * 4;
+      const out = data[i]! * count < sum * (1 - sensitivity) ? 0 : 255;
+      data[i] = out;
+      data[i + 1] = out;
+      data[i + 2] = out;
+    }
+  }
 }

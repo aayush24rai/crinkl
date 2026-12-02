@@ -54,14 +54,25 @@ for (const mode of MODES) {
       const photo = await syntheticReceiptJpeg(page, 8064, 6048);
       expect(jpegSize(photo)).toEqual({ width: 8064, height: 6048 });
 
+      // The OCR worker is loaded only after the OCR copy is built (crop, threshold,
+      // PNG encode), so its request shows that the copy was made at full size.
+      const ocrStarted = page.waitForRequest(/\/tesseract\//, { timeout: 60_000 });
       await upload(page, photo);
+      await ocrStarted;
       await page.screenshot({ path: testInfo.outputPath('large-photo.png') });
       const { file } = state.uploads[0]!;
       expect(jpegSize(file)).toEqual({ width: 1600, height: 1200 });
       expect(file.indexOf(EXIF_HEADER), 'no Exif segment in the upload').toBe(-1);
-      // Which decode path ran: the bitmap the app got back.
-      const expected = { resize: [{ width: 1600, height: 1200 }], 'wrong-size': [{ width: 100, height: 75 }], reject: [] };
+      // Which decode path ran: the bitmaps the app got back. The first is the stored
+      // photo; the second is the OCR copy (memory only), as large as iOS Safari's
+      // 4096 x 4096 canvas limit allows. It is decoded even though OCR then fails here.
+      const expected = {
+        resize: [{ width: 1600, height: 1200 }, { width: 4729, height: 3547 }],
+        'wrong-size': [{ width: 100, height: 75 }, { width: 100, height: 75 }],
+        reject: [],
+      };
       expect(await bitmaps(page)).toEqual(expected[mode]);
+      expect(state.uploads, 'the OCR copy is never uploaded').toHaveLength(1);
     });
 
     test('a photo with EXIF orientation 6 is uploaded upright', async ({ page, context }) => {

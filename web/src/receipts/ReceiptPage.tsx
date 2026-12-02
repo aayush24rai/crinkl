@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useSupabase } from '../lib/supabase';
 import type { CardBrand, PaymentMethod, Receipt } from '../lib/types';
+import type { OcrField } from '../ocr/parse';
 import { ErrorMessage, Page } from '../ui';
 import { deleteDraft, saveDraft, signedUrl } from './api';
 import { cardHint, forgetCardHint } from './cardHints';
+import { checkMarks, forgetCheckMarks } from './checkMarks';
 import { centsToInput, formatCents, parseDollars } from './money';
 import { brandLabel, CARD_BRANDS, isCardMethod, isLast4, methodLabel, PAYMENT_METHODS } from './payment';
 
@@ -118,6 +120,18 @@ function DraftForm({
   const [brand, setBrand] = useState<CardBrand | ''>(receipt.card_brand ?? hint?.card_brand ?? '');
   const [last4, setLast4] = useState(receipt.card_last4 ?? hint?.card_last4 ?? '');
   const card = isCardMethod(method || null);
+  // Prefilled fields OCR wasn't sure of (see checkMarks.ts). A mark goes when staff
+  // edit the field or save.
+  const [marks, setMarks] = useState(() => new Set(checkMarks(receipt.id)));
+  const unmark = (field: OcrField) =>
+    setMarks((all) => (all.has(field) ? new Set([...all].filter((f) => f !== field)) : all));
+  const describedBy = (field: OcrField) => (marks.has(field) ? `check-${field}` : undefined);
+  const mark = (field: OcrField) =>
+    marks.has(field) && (
+      <p className="check-mark" id={`check-${field}`}>
+        Check this
+      </p>
+    );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,6 +166,8 @@ function DraftForm({
       );
       // Until the card details are saved (or the receipt is locked), the hint stays.
       if (card || confirm) forgetCardHint(receipt.id);
+      forgetCheckMarks(receipt.id);
+      setMarks(new Set());
       onSaved(saved);
       if (!confirm) setNotice('Saved. It still needs to be confirmed.');
     } catch (err) {
@@ -164,9 +180,12 @@ function DraftForm({
   // Cash, check, other and unknown have no card: hide and clear the card fields.
   function chooseMethod(next: PaymentMethod | '') {
     setMethod(next);
+    unmark('payment_method');
     if (next !== '' && !isCardMethod(next)) {
       setBrand('');
       setLast4('');
+      unmark('card_brand');
+      unmark('card_last4');
     }
   }
 
@@ -177,6 +196,7 @@ function DraftForm({
     try {
       await deleteDraft(supabase, receipt);
       forgetCardHint(receipt.id);
+      forgetCheckMarks(receipt.id);
       navigate(`/archive?client=${receipt.client_id}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete.');
@@ -195,19 +215,51 @@ function DraftForm({
         <>
           <label>
             Vendor
-            <input value={vendor} onChange={(e) => setVendor(e.target.value)} maxLength={200} />
+            <input
+              value={vendor}
+              onChange={(e) => {
+                setVendor(e.target.value);
+                unmark('vendor');
+              }}
+              maxLength={200}
+              aria-describedby={describedBy('vendor')}
+            />
           </label>
+          {mark('vendor')}
           <label>
             Date
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                unmark('receipt_date');
+              }}
+              aria-describedby={describedBy('receipt_date')}
+            />
           </label>
+          {mark('receipt_date')}
           <label>
             Total ($)
-            <input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0.00" />
+            <input
+              inputMode="decimal"
+              value={total}
+              onChange={(e) => {
+                setTotal(e.target.value);
+                unmark('total_cents');
+              }}
+              placeholder="0.00"
+              aria-describedby={describedBy('total_cents')}
+            />
           </label>
+          {mark('total_cents')}
           <label>
             Payment method
-            <select value={method} onChange={(e) => chooseMethod(e.target.value as PaymentMethod | '')}>
+            <select
+              value={method}
+              onChange={(e) => chooseMethod(e.target.value as PaymentMethod | '')}
+              aria-describedby={describedBy('payment_method')}
+            >
               <option value="">Choose…</option>
               {PAYMENT_METHODS.map((m) => (
                 <option key={m.value} value={m.value}>
@@ -216,6 +268,7 @@ function DraftForm({
               ))}
             </select>
           </label>
+          {mark('payment_method')}
           {method === '' && hint && (
             <p className="hint">Card details were found. Choose Credit card or Debit card to keep them.</p>
           )}
@@ -223,7 +276,14 @@ function DraftForm({
             <>
               <label>
                 Card brand
-                <select value={brand} onChange={(e) => setBrand(e.target.value as CardBrand | '')}>
+                <select
+                  value={brand}
+                  onChange={(e) => {
+                    setBrand(e.target.value as CardBrand | '');
+                    unmark('card_brand');
+                  }}
+                  aria-describedby={describedBy('card_brand')}
+                >
                   <option value="">Not shown</option>
                   {CARD_BRANDS.map((b) => (
                     <option key={b.value} value={b.value}>
@@ -232,6 +292,7 @@ function DraftForm({
                   ))}
                 </select>
               </label>
+              {mark('card_brand')}
               <label>
                 Card last 4
                 <input
@@ -239,10 +300,15 @@ function DraftForm({
                   autoComplete="off"
                   maxLength={4}
                   value={last4}
-                  onChange={(e) => setLast4(e.target.value)}
+                  onChange={(e) => {
+                    setLast4(e.target.value);
+                    unmark('card_last4');
+                  }}
                   placeholder="1234"
+                  aria-describedby={describedBy('card_last4')}
                 />
               </label>
+              {mark('card_last4')}
             </>
           )}
         </>

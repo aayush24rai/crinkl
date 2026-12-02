@@ -1,6 +1,8 @@
 import { BUCKET, SIGNED_URL_SECONDS, type Supabase } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
+import type { OcrResult } from '../ocr/parse';
 import { rememberCardHint } from './cardHints';
+import { rememberCheckMarks } from './checkMarks';
 import { isCardMethod } from './payment';
 
 export function storagePath(firmId: string, clientId: string, receiptId: string): string {
@@ -13,7 +15,8 @@ export type CaptureDeps = {
   supabase: Supabase;
   // Returns the processed JPEG; throws PhotoRejected if the photo can't be processed.
   prepare: () => Promise<Blob>;
-  ocr: (image: Blob) => Promise<ReceiptFields>;
+  // Reads the receipt from its own full-resolution copy of the photo, never the upload.
+  ocr: () => Promise<OcrResult>;
   onStep?: (step: CaptureStep) => void;
 };
 
@@ -62,8 +65,9 @@ export async function captureReceipt(
 
   onStep?.('reading');
   let fields: ReceiptFields;
+  let check: OcrResult['check'];
   try {
-    fields = await ocr(jpeg);
+    ({ fields, check } = await ocr());
   } catch {
     return { receiptId, prefilled: false };
   }
@@ -78,7 +82,12 @@ export async function captureReceipt(
     .from('receipts')
     .update(isCardMethod(fields.payment_method) ? fields : rest)
     .eq('id', receiptId);
-  return { receiptId, prefilled: !updateError };
+  if (updateError) return { receiptId, prefilled: false };
+  // Card details are kept (saved or as a hint) only with a card method or no method.
+  const cardKept = fields.payment_method === null || isCardMethod(fields.payment_method);
+  const isCardField = (key: string) => key === 'card_brand' || key === 'card_last4';
+  rememberCheckMarks(receiptId, check.filter((key) => fields[key] !== null && (cardKept || !isCardField(key))));
+  return { receiptId, prefilled: true };
 }
 
 export async function saveDraft(

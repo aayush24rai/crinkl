@@ -177,6 +177,18 @@ select:focus-visible {
   font-size: 0.95rem;
 }
 
+/* A prefilled field OCR wasn't sure of. Text, not only color, says so. */
+.check-mark {
+  margin: -0.25rem 0 0;
+  color: var(--danger);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.check-mark::before {
+  content: '⚠ ';
+}
+
 .cards {
   list-style: none;
   padding: 0;
