@@ -31,6 +31,13 @@ jobs:
   # runs no dependency postinstall; the Supabase CLI binary isn't needed here.
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Browsers and their OS deps come preinstalled: installing them at run time
+    # hung 20+ min on GitHub runners (2026-12-01). The tag must match @playwright/test
+    # in web/package-lock.json; bump the tag and digest together with it.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001
     defaults:
       run:
         working-directory: web
@@ -49,7 +56,6 @@ jobs:
       # Linux WebKit doesn't use Apple's JPEG encoder, so Safari's own Exif segment
       # is covered by the unit tests (src/photo/photo.test.ts), not here. HEIC specs
       # need macOS sips and skip on Linux.
-      - run: npx playwright install --with-deps chromium webkit
       - name: Playwright (chromium, webkit, iphone) against a mocked Supabase
         env:
           VITE_SUPABASE_URL: https://pilot-e2e.supabase.co
