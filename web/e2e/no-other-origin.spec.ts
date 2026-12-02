@@ -40,6 +40,11 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
   if (!(await date.inputValue())) await date.fill('2026-11-20');
   const total = page.getByLabel('Total ($)');
   if (!(await total.inputValue())) await total.fill('13.00');
+  const method = page.getByLabel('Payment method');
+  if (!(await method.inputValue())) {
+    await expect(page.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    await method.selectOption('cash');
+  }
   await screenshot('3-review.png');
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Confirm' }).click();

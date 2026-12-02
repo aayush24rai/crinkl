@@ -1,9 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useSupabase } from '../lib/supabase';
-import type { Client, Receipt, ReceiptStatus } from '../lib/types';
+import type { CardBrand, Client, PaymentMethod, Receipt, ReceiptStatus } from '../lib/types';
 import { signedUrls } from '../receipts/api';
 import { formatCents } from '../receipts/money';
+import {
+  CARD_BRANDS,
+  isCardBrand,
+  isLast4,
+  isPaymentMethod,
+  PAYMENT_METHODS,
+  paymentSummary,
+} from '../receipts/payment';
 import { ErrorMessage, Page } from '../ui';
 
 const PAGE_SIZE = 50;
@@ -14,16 +22,32 @@ export function likePattern(text: string): string {
   return `%${text.replace(/\*/g, '').replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-type Filters = { client: string; vendor: string; from: string; to: string; status: '' | ReceiptStatus };
+type Filters = {
+  client: string;
+  vendor: string;
+  from: string;
+  to: string;
+  status: '' | ReceiptStatus;
+  method: '' | PaymentMethod;
+  brand: '' | CardBrand;
+  last4: string;
+};
 
+// Values that aren't allowed (a hand-edited URL) are dropped, not searched.
 function readFilters(params: URLSearchParams): Filters {
   const status = params.get('status');
+  const method = params.get('method');
+  const brand = params.get('brand');
+  const last4 = params.get('last4') ?? '';
   return {
     client: params.get('client') ?? '',
     vendor: params.get('vendor') ?? '',
     from: params.get('from') ?? '',
     to: params.get('to') ?? '',
     status: status === 'draft' || status === 'confirmed' ? status : '',
+    method: isPaymentMethod(method) ? method : '',
+    brand: isCardBrand(brand) ? brand : '',
+    last4: isLast4(last4) ? last4 : '',
   };
 }
 
@@ -54,9 +78,9 @@ export function ArchivePage() {
   // Keyed by the filters, so a new search (or Back) starts from a fresh first page.
   return (
     <Page title="Receipts">
-      <FilterForm key={key} initial={readFilters(params)} clients={clients} onApply={apply} />
+      <FilterForm key={`filters?${key}`} initial={readFilters(params)} clients={clients} onApply={apply} />
       <ErrorMessage message={clientsError} />
-      <ReceiptList key={key} query={key} clientName={new Map(clients.map((c) => [c.id, c.name]))} />
+      <ReceiptList key={`list?${key}`} query={key} clientName={new Map(clients.map((c) => [c.id, c.name]))} />
     </Page>
   );
 }
@@ -79,6 +103,9 @@ function ReceiptList({ query, clientName }: { query: string; clientName: Map<str
       if (f.from) q = q.gte('receipt_date', f.from);
       if (f.to) q = q.lte('receipt_date', f.to);
       if (f.status) q = q.eq('status', f.status);
+      if (f.method) q = q.eq('payment_method', f.method);
+      if (f.brand) q = q.eq('card_brand', f.brand);
+      if (f.last4) q = q.eq('card_last4', f.last4);
       const start = page * PAGE_SIZE;
       const { data, error } = await q
         .order('receipt_date', { ascending: false, nullsFirst: true })
@@ -121,6 +148,7 @@ function ReceiptList({ query, clientName }: { query: string; clientName: Map<str
                 <span>
                   {r.receipt_date ?? 'No date'} · {formatCents(r.total_cents) || 'No total'}
                 </span>
+                {paymentSummary(r) && <span>{paymentSummary(r)}</span>}
                 <span className="hint">{clientName.get(r.client_id) ?? ''}</span>
               </span>
               <span className={`badge ${r.status}`}>{r.status === 'draft' ? 'To check' : 'Confirmed'}</span>
@@ -154,8 +182,12 @@ function FilterForm({
   onApply: (f: Filters) => void;
 }) {
   const [form, setForm] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
   function submit(e: FormEvent) {
     e.preventDefault();
+    const last4 = form.last4.trim();
+    if (last4 && !isLast4(last4)) return setError('Type the last 4 digits of the card, like 1234.');
+    setError(null);
     onApply(form);
   }
   return (
@@ -194,6 +226,42 @@ function FilterForm({
           <option value="confirmed">Confirmed</option>
         </select>
       </label>
+      <label>
+        Payment method
+        <select
+          value={form.method}
+          onChange={(e) => setForm({ ...form, method: e.target.value as Filters['method'] })}
+        >
+          <option value="">All</option>
+          {PAYMENT_METHODS.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Card brand
+        <select value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value as Filters['brand'] })}>
+          <option value="">All</option>
+          {CARD_BRANDS.map((b) => (
+            <option key={b.value} value={b.value}>
+              {b.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Card last 4
+        <input
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={4}
+          value={form.last4}
+          onChange={(e) => setForm({ ...form, last4: e.target.value })}
+        />
+      </label>
+      <ErrorMessage message={error} />
       <button type="submit" className="primary">
         Search
       </button>

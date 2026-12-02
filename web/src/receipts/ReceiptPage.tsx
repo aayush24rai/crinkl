@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useSupabase } from '../lib/supabase';
-import type { Receipt } from '../lib/types';
+import type { CardBrand, PaymentMethod, Receipt } from '../lib/types';
 import { ErrorMessage, Page } from '../ui';
 import { deleteDraft, saveDraft, signedUrl } from './api';
+import { cardHint, forgetCardHint } from './cardHints';
 import { centsToInput, formatCents, parseDollars } from './money';
+import { brandLabel, CARD_BRANDS, isCardMethod, isLast4, methodLabel, PAYMENT_METHODS } from './payment';
 
 type Photo = { state: 'loading' } | { state: 'ok'; url: string } | { state: 'missing' };
 
@@ -81,6 +83,16 @@ function ConfirmedDetails({ receipt }: { receipt: Receipt }) {
         <dd>{receipt.receipt_date ?? '—'}</dd>
         <dt>Total</dt>
         <dd>{formatCents(receipt.total_cents) || '—'}</dd>
+        <dt>Payment method</dt>
+        <dd>{methodLabel(receipt.payment_method) || '—'}</dd>
+        {isCardMethod(receipt.payment_method) && (
+          <>
+            <dt>Card brand</dt>
+            <dd>{brandLabel(receipt.card_brand) || '—'}</dd>
+            <dt>Card last 4</dt>
+            <dd>{receipt.card_last4 ?? '—'}</dd>
+          </>
+        )}
       </dl>
     </div>
   );
@@ -100,6 +112,12 @@ function DraftForm({
   const [vendor, setVendor] = useState(receipt.vendor ?? '');
   const [date, setDate] = useState(receipt.receipt_date ?? '');
   const [total, setTotal] = useState(centsToInput(receipt.total_cents));
+  // Card details OCR found without a card method (see cardHints.ts).
+  const [hint] = useState(() => (isCardMethod(receipt.payment_method) ? null : cardHint(receipt.id)));
+  const [method, setMethod] = useState<PaymentMethod | ''>(receipt.payment_method ?? '');
+  const [brand, setBrand] = useState<CardBrand | ''>(receipt.card_brand ?? hint?.card_brand ?? '');
+  const [last4, setLast4] = useState(receipt.card_last4 ?? hint?.card_last4 ?? '');
+  const card = isCardMethod(method || null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -107,9 +125,10 @@ function DraftForm({
   async function save(confirm: boolean) {
     const totalCents = parseDollars(total);
     if (totalCents === undefined) return setError('Type the total as a number, like 12.34.');
+    if (card && last4 && !isLast4(last4)) return setError('Type only the last 4 digits of the card, like 1234.');
     if (confirm) {
-      if (!vendor.trim() || !date || totalCents === null) {
-        return setError('Fill in vendor, date and total before confirming.');
+      if (!vendor.trim() || !date || totalCents === null || !method) {
+        return setError('Fill in vendor, date, total and payment method before confirming.');
       }
       if (!window.confirm('Confirm this receipt? After this, it cannot be changed or deleted.')) return;
     }
@@ -120,9 +139,19 @@ function DraftForm({
       const saved = await saveDraft(
         supabase,
         receipt.id,
-        { vendor: vendor.trim() || null, receipt_date: date || null, total_cents: totalCents },
+        {
+          vendor: vendor.trim() || null,
+          receipt_date: date || null,
+          total_cents: totalCents,
+          payment_method: method || null,
+          // The database takes these only with a card method.
+          card_brand: card ? brand || null : null,
+          card_last4: card ? last4 || null : null,
+        },
         confirm,
       );
+      // Until the card details are saved (or the receipt is locked), the hint stays.
+      if (card || confirm) forgetCardHint(receipt.id);
       onSaved(saved);
       if (!confirm) setNotice('Saved. It still needs to be confirmed.');
     } catch (err) {
@@ -132,12 +161,22 @@ function DraftForm({
     }
   }
 
+  // Cash, check, other and unknown have no card: hide and clear the card fields.
+  function chooseMethod(next: PaymentMethod | '') {
+    setMethod(next);
+    if (next !== '' && !isCardMethod(next)) {
+      setBrand('');
+      setLast4('');
+    }
+  }
+
   async function remove() {
     if (!window.confirm('Delete this receipt and its photo?')) return;
     setBusy(true);
     setError(null);
     try {
       await deleteDraft(supabase, receipt);
+      forgetCardHint(receipt.id);
       navigate(`/archive?client=${receipt.client_id}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete.');
@@ -166,8 +205,49 @@ function DraftForm({
             Total ($)
             <input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="0.00" />
           </label>
+          <label>
+            Payment method
+            <select value={method} onChange={(e) => chooseMethod(e.target.value as PaymentMethod | '')}>
+              <option value="">Choose…</option>
+              {PAYMENT_METHODS.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {method === '' && hint && (
+            <p className="hint">Card details were found. Choose Credit card or Debit card to keep them.</p>
+          )}
+          {(card || (method === '' && hint)) && (
+            <>
+              <label>
+                Card brand
+                <select value={brand} onChange={(e) => setBrand(e.target.value as CardBrand | '')}>
+                  <option value="">Not shown</option>
+                  {CARD_BRANDS.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Card last 4
+                <input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={4}
+                  value={last4}
+                  onChange={(e) => setLast4(e.target.value)}
+                  placeholder="1234"
+                />
+              </label>
+            </>
+          )}
         </>
       )}
+      {photoOk && !method && <p className="hint">Choose a payment method to confirm.</p>}
       <ErrorMessage message={error} />
       {notice && (
         <p className="success" role="status">
@@ -177,7 +257,7 @@ function DraftForm({
       <div className="actions">
         {photoOk && (
           <>
-            <button type="button" className="primary" disabled={busy} onClick={() => void save(true)}>
+            <button type="button" className="primary" disabled={busy || !method} onClick={() => void save(true)}>
               Confirm
             </button>
             <button type="button" disabled={busy} onClick={() => void save(false)}>
