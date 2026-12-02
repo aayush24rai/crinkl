@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-11-29 by the owner. Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-01 (PR #12, Safari photo fix). Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -24,6 +24,7 @@ This is the single place to answer "where are we, and what's next?" Details live
 | crinkl #7 | Phase 0.3 PR B: CODEOWNERS, lane-scope CI job |
 | crinkl #8 | Pilot owner docs: ADR 0015, documentation rules, web and api lanes |
 | crinkl #9 | Pilot scaffold: web app, Supabase config, pilot contract (owner-only), lane files, web CI job |
+| crinkl #12 | Safari photo fix: strip encoder metadata, iOS-safe decode of large photos, HEIC; Playwright in Chromium and WebKit in CI |
 | agent-setup #1 | Commit and PR attribution off; incremental reviewers |
 
 ## Next steps, in order
@@ -55,6 +56,7 @@ This is the single place to answer "where are we, and what's next?" Details live
   - Attribute bot commits by who pushed them, or by signed commits. The committer field is free text.
   - Flag a "Status: approved" line added by a bot.
 - **ADR 0012:** widen it from LLMs to all outside data processors (the brief already states the rule).
+- **Real-iPhone check after #12:** upload a HEIC and a full-resolution photo on an iPhone in Safari. CI (Linux WebKit) can't cover Apple's JPEG encoder or HEIC; the unit tests cover the encoder case.
 - **Upload:** EXIF/GPS stripping is decided for the pilot (ADR 0015). ADR 0007's "original never touched" and ADR 0005 are revisited before the MVP.
 - **ADR 0010:** its lane table still says api is `api/` from Phase 5, web from Phase 6, and `lanes.yaml`. Add a note pointing to `lanes.toml` and ADR 0015.
 - **Phase 0.2 gaps:** the dependency-review CI job and Dependabot version updates are not set up.
