@@ -91,24 +91,24 @@ Branch: `owner/ci-reliability` from `main`. One PR. Never push to main, and neve
 - Rewriting earlier journal days.
 
 ## Verification
-- [ ] `git diff --name-only main` lists only `.github/workflows/ci.yml`, `.github/dependabot.yml`, this spec, `docs/STATUS.md`, `docs/journal/2026-12-01.md`, `docs/manual-config.md`, `docs/roadmap.md` and `docs/tasks/2026-11-29-pilot-contracts.md` (8 files).
-- [ ] Contract: `grep -n 'AMERICAN EXPRESS 1234'` finds the new rule. The rule names the no-trailing digit, `.`, `,` or digit-group condition. The Amex-to-`credit_card` rule names its `DEBIT` exception and says a conflicting method word leaves the method null. "OCR text is never stored or logged" is still there. `git diff main -- docs/tasks/2026-11-29-pilot-contracts.md` changes only the Amendments list and the OCR prefill bullet.
-- [ ] `grep -n 'playwright install' .github/workflows/ci.yml` prints nothing. `grep -n 'timeout-minutes: 20'` and `grep -n '@sha256:1507cbfc' .github/workflows/ci.yml` each print one line, in the `web` job.
-- [ ] Tag matches the lockfile: the `v1.65.1` in the image tag equals `node -p 'require("./web/package-lock.json").packages["node_modules/@playwright/test"].version'`.
-- [ ] Digest is live and old enough: `curl -sI` on the MCR manifest for `v1.65.1-noble` returns `docker-content-digest: sha256:1507cbfc…`, and the amd64 config's `created` is on or before 2026-11-17.
-- [ ] Every `uses:` in ci.yml is still a 40-hex SHA (`grep -nE 'uses: [^@]+@[0-9a-f]{40} ' ` count equals the total `uses:` count), and every checkout keeps `persist-credentials: false`.
-- [ ] Both YAML files parse: `uv run python -I -c 'import yaml,sys;[yaml.safe_load(open(f)) for f in sys.argv[1:]]' .github/workflows/ci.yml .github/dependabot.yml`. If PyYAML isn't in the venv, the schema check below covers dependabot.yml.
-- [ ] Schema: `uvx --exclude-newer 2026-11-17 check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml` prints `ok -- validation done`, and `uvx --exclude-newer 2026-11-17 check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/ci.yml` passes. This is a one-off run; nothing is added to the repo or lockfile.
-- [ ] dependabot.yml has three updates (`npm` with `/web`, `uv` with `/`, `github-actions` with `/`). Each has `interval: monthly`, `open-pull-requests-limit: 2`, `cooldown.default-days: 14` and a minor-and-patch group for version updates.
-- [ ] Edge case: the `npm` entry ignores `@playwright/test`, `playwright` and `playwright-core`, and has a comment pointing to the CI image digest.
-- [ ] **CI on the PR:** the `web` job runs in the container, with no install step, and e2e reports 33 passed and 3 skipped (the HEIC specs) across chromium, webkit and iphone in under 20 minutes. Evidence: the run URL and the job log lines.
-- [ ] Edge case: in the container log, `npx playwright --version` (or the e2e start) finds browsers under `/ms-playwright` with no download. A version mismatch would fail with "Executable doesn't exist", not hang.
-- [ ] Must not change: the `checks`, `data-files`, `gitleaks` and `lane-scope` jobs pass, and `git diff main -- .github/workflows/ci.yml` shows changes only inside the `web:` job.
-- [ ] Must not change: `git diff main -- docs/journal/ | grep '^-[^-]'` prints nothing (append only).
+- [x] `git diff --name-only main` lists only `.github/workflows/ci.yml`, `.github/dependabot.yml`, this spec, `docs/STATUS.md`, `docs/journal/2026-12-01.md`, `docs/manual-config.md`, `docs/roadmap.md` and `docs/tasks/2026-11-29-pilot-contracts.md` (8 files).
+- [x] Contract: `grep -n 'AMERICAN EXPRESS 1234'` finds the new rule. The rule names the no-trailing digit, `.`, `,` or digit-group condition. The Amex-to-`credit_card` rule names its `DEBIT` exception and says a conflicting method word leaves the method null. "OCR text is never stored or logged" is still there. `git diff main -- docs/tasks/2026-11-29-pilot-contracts.md` changes only the Amendments list and the OCR prefill bullet.
+- [x] `grep -n 'playwright install' .github/workflows/ci.yml` prints nothing. `grep -n 'timeout-minutes: 20'` and `grep -n '@sha256:1507cbfc' .github/workflows/ci.yml` each print one line, in the `web` job.
+- [x] Tag matches the lockfile: the `v1.65.1` in the image tag equals `node -p 'require("./web/package-lock.json").packages["node_modules/@playwright/test"].version'`.
+- [x] Digest is live and old enough: `curl -sI` on the MCR manifest for `v1.65.1-noble` returns `docker-content-digest: sha256:1507cbfc…`, and the amd64 config's `created` is on or before 2026-11-17.
+- [x] Every `uses:` in ci.yml is still a 40-hex SHA (`grep -nE 'uses: [^@]+@[0-9a-f]{40} ' ` count equals the total `uses:` count), and every checkout keeps `persist-credentials: false`.
+- [x] Both YAML files parse: `uv run python -I -c 'import yaml,sys;[yaml.safe_load(open(f)) for f in sys.argv[1:]]' .github/workflows/ci.yml .github/dependabot.yml`. If PyYAML isn't in the venv, the schema check below covers dependabot.yml.
+- [x] Schema: `uvx --exclude-newer 2026-11-17 check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml` prints `ok -- validation done`, and `uvx --exclude-newer 2026-11-17 check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/ci.yml` passes. This is a one-off run; nothing is added to the repo or lockfile.
+- [x] dependabot.yml has three updates (`npm` with `/web`, `uv` with `/`, `github-actions` with `/`). Each has `interval: monthly`, `open-pull-requests-limit: 2`, `cooldown.default-days: 14` and a minor-and-patch group for version updates.
+- [x] Edge case: the `npm` entry ignores `@playwright/test`, `playwright` and `playwright-core`, and has a comment pointing to the CI image digest.
+- [x] **CI on the PR:** the `web` job runs in the container, with no install step, and e2e has no failures and the same pass and skip counts as #15's Linux CI run across chromium, webkit and iphone in under 20 minutes. Evidence: the run URL and the job log lines. Result: run 46790138205: the `web` job took 1m41s; e2e ran 36 tests, 31 passed and 5 skipped. That is the same as #15's Linux CI run 46782786542 (31 passed, 5 skipped). The 33/3 figure was from #15's local macOS run, where fewer specs skip.
+- [x] Edge case: in the container log, `npx playwright --version` (or the e2e start) finds browsers under `/ms-playwright` with no download. A version mismatch would fail with "Executable doesn't exist", not hang. Result: the image was pulled by digest in "Initialize containers". The log has no browser download and no install step, and e2e started straight away.
+- [x] Must not change: the `checks`, `data-files`, `gitleaks` and `lane-scope` jobs pass, and `git diff main -- .github/workflows/ci.yml` shows changes only inside the `web:` job. Result: run 46790138205 shows checks, data-files, gitleaks and lane-scope all as success.
+- [x] Must not change: `git diff main -- docs/journal/ | grep '^-[^-]'` prints nothing (append only).
 - [ ] Privacy: the firm's name and email appear in none of the changed files. The owner gives the terms to grep for in the terminal only, and they never go into a file. `uv run pre-commit run --all-files` passes (gitleaks included).
-- [ ] The docs mention #15, #16, `20261201120000_payment_fields.sql`, "admin bypass" (twice), "2026-12-13", Chrome and Edge, and "hundreds of receipts".
-- [ ] The reviewer and security-reviewer subagents run once, after all edits. Their findings are fixed or reported.
-- [ ] The PR is opened from `owner/ci-reliability`. Nothing is pushed to main.
+- [x] The docs mention #15, #16, `20261201120000_payment_fields.sql`, "admin bypass" (twice), "2026-12-13", Chrome and Edge, and "hundreds of receipts".
+- [x] The reviewer and security-reviewer subagents run once, after all edits. Their findings are fixed or reported. Result: security reviewer PASS (3 low items, fixed or recorded). Reviewer: changes needed, all fixed (the journal's run history, the contract wording, the mutation wording, the file count).
+- [x] The PR is opened from `owner/ci-reliability`. Nothing is pushed to main. Result: PR #17.
 - [ ] After merge (owner): the repo's Insights → Dependency graph → Dependabot tab shows all three ecosystems with no config errors.
 
 ## Open questions
