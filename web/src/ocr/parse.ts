@@ -1,4 +1,4 @@
-import type { ReceiptFields } from '../lib/types';
+import type { CardBrand, PaymentMethod, ReceiptFields } from '../lib/types';
 
 // Best-effort prefill from OCR text. Staff check and fix every field, so a wrong
 // guess costs a correction, and a null leaves the field empty.
@@ -74,6 +74,47 @@ export function parseVendor(lines: string[]): string | null {
   return null;
 }
 
+const METHODS: [PaymentMethod, RegExp][] = [
+  ['cash', /\bcash\b/i],
+  ['credit_card', /\bcredit\b/i],
+  ['debit_card', /\bdebit\b/i],
+];
+const BRANDS: [CardBrand, RegExp][] = [
+  ['visa', /\bvisa\b/i],
+  ['mastercard', /\b(mastercard|mc)\b/i],
+  ['amex', /\b(amex|american\s+express)\b/i],
+  ['discover', /\bdiscover\b/i],
+];
+// A run that starts with X must not be inside a word ("TAXXXX"); * # . … may follow a word ("VISA**1234").
+const RUN_START = String.raw`(?:(?<![A-Za-z0-9])|(?=[*#.…]))`;
+// Exactly 4 digits, not followed by another digit or a date's next part ("2026-11-20").
+const LAST4 = String.raw`([0-9]{4})(?![0-9]|[-/.][0-9])`;
+// A masked card number: at least 4 mask characters, then exactly 4 digits.
+const MASKED = new RegExp(String.raw`${RUN_START}(?:[Xx*#][ -]?){4,}${LAST4}`, 'g');
+// With a card word on the line, 2 masks or an ellipsis are enough: "VISA **1234", "CARD ...1234".
+const CARD_WORD = /\b(visa|mastercard|mc|amex|american\s+express|discover|card|acct)\b/i;
+const SHORT_MASKED = new RegExp(String.raw`${RUN_START}(?:(?:[Xx*#][ -]?){2,}|\.{3}|…)\s?${LAST4}`, 'g');
+
+// The one value found, or null when there is none or more than one.
+function single<T>(found: T[]): T | null {
+  const distinct = [...new Set(found)];
+  return distinct.length === 1 ? distinct[0]! : null;
+}
+
+export function parsePayment(lines: string[]): Pick<ReceiptFields, 'payment_method' | 'card_brand' | 'card_last4'> {
+  const text = lines.join('\n');
+  // Only the last 4 digits are kept: never a full card number (CLAUDE.md rule 3).
+  const last4 = lines.flatMap((line) =>
+    [...line.matchAll(CARD_WORD.test(line) ? SHORT_MASKED : MASKED)].map((m) => m[1]!),
+  );
+  return {
+    // A brand alone doesn't say credit or debit; staff choose.
+    payment_method: single(METHODS.filter(([, re]) => re.test(text)).map(([m]) => m)),
+    card_brand: single(BRANDS.filter(([, re]) => re.test(text)).map(([b]) => b)),
+    card_last4: single(last4),
+  };
+}
+
 export function parseReceipt(text: string): ReceiptFields {
   const lines = text
     .split(/\r?\n/)
@@ -84,5 +125,10 @@ export function parseReceipt(text: string): ReceiptFields {
     receiptDate = findDate(line);
     if (receiptDate) break;
   }
-  return { vendor: parseVendor(lines), receipt_date: receiptDate, total_cents: parseTotal(lines) };
+  return {
+    vendor: parseVendor(lines),
+    receipt_date: receiptDate,
+    total_cents: parseTotal(lines),
+    ...parsePayment(lines),
+  };
 }

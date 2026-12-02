@@ -127,6 +127,9 @@ async function handleSupabase(route: Route, req: Request, state: MockState) {
           vendor: null,
           receipt_date: null,
           total_cents: null,
+          payment_method: null,
+          card_last4: null,
+          card_brand: null,
           status: 'draft',
           created_by: USER_ID,
           created_at: new Date().toISOString(),
@@ -140,6 +143,19 @@ async function handleSupabase(route: Route, req: Request, state: MockState) {
     if (method === 'PATCH') {
       const patch = req.postDataJSON() as Row;
       const rows = matching().filter((r) => eqFilter(url, 'status') === null || r.status === eqFilter(url, 'status'));
+      // The contract's payment-field checks, as the database enforces them.
+      const violates = (r: Row) => {
+        const next = { ...r, ...patch };
+        const card = next.payment_method === 'credit_card' || next.payment_method === 'debit_card';
+        return (
+          (next.status === 'confirmed' && next.payment_method === null) ||
+          (!card && (next.card_last4 !== null || next.card_brand !== null)) ||
+          (next.card_last4 !== null && !/^[0-9]{4}$/.test(String(next.card_last4)))
+        );
+      };
+      if (rows.some(violates)) {
+        return reply({ code: '23514', message: 'check constraint violated' }, 400);
+      }
       for (const r of rows) Object.assign(r, patch);
       state.writes.push('update receipts');
       return reply(rows);

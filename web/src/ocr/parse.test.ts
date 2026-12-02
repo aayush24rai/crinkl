@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { findDate, parseReceipt, parseTotal, parseVendor } from './parse';
+import { findDate, parsePayment, parseReceipt, parseTotal, parseVendor } from './parse';
 
 // Synthetic receipt texts only.
 const sample = `
@@ -23,11 +23,21 @@ describe('parseReceipt', () => {
       vendor: 'SAMPLE HARDWARE CO',
       receipt_date: '2026-11-20',
       total_cents: 1889,
+      payment_method: 'cash',
+      card_brand: null,
+      card_last4: null,
     });
   });
 
   test('empty text gives all nulls', () => {
-    expect(parseReceipt('')).toEqual({ vendor: null, receipt_date: null, total_cents: null });
+    expect(parseReceipt('')).toEqual({
+      vendor: null,
+      receipt_date: null,
+      total_cents: null,
+      payment_method: null,
+      card_brand: null,
+      card_last4: null,
+    });
   });
 });
 
@@ -85,5 +95,81 @@ describe('parseVendor', () => {
   });
   test('trims to 80 characters', () => {
     expect(parseVendor(['A'.repeat(120)])).toHaveLength(80);
+  });
+});
+
+// Synthetic card lines only; every "card number" here is made up.
+describe('parsePayment', () => {
+  const method = (...lines: string[]) => parsePayment(lines).payment_method;
+  const brand = (...lines: string[]) => parsePayment(lines).card_brand;
+  const last4 = (...lines: string[]) => parsePayment(lines).card_last4;
+
+  test('CASH, CREDIT and DEBIT choose the method', () => {
+    expect(method('CASH 20.00')).toBe('cash');
+    expect(method('Credit 18.89')).toBe('credit_card');
+    expect(method('DEBIT SALE')).toBe('debit_card');
+  });
+
+  test('whole words only; conflicting or missing methods give null', () => {
+    expect(method('CASHIER: 04')).toBeNull();
+    expect(method('DEBIT 25.00', 'CASH BACK 5.00')).toBeNull();
+    expect(method('TOTAL 12.00')).toBeNull();
+  });
+
+  test('each brand and alias is read; a brand alone leaves the method empty', () => {
+    expect(parsePayment(['VISA'])).toEqual({ payment_method: null, card_brand: 'visa', card_last4: null });
+    expect(brand('MASTERCARD')).toBe('mastercard');
+    expect(brand('MC 12.00')).toBe('mastercard');
+    expect(brand('AMEX')).toBe('amex');
+    expect(brand('American  Express')).toBe('amex');
+    expect(brand('Discover')).toBe('discover');
+  });
+
+  test('two brands, or a brand inside a word, give null', () => {
+    expect(brand('VISA', 'DISCOVER')).toBeNull();
+    expect(brand('VISAGE SALON')).toBeNull();
+  });
+
+  test('last 4 from a run of at least 4 masks', () => {
+    expect(last4('XXXX1234')).toBe('1234');
+    expect(last4('************1234')).toBe('1234');
+    expect(last4('#### #### #### 1234')).toBe('1234');
+    expect(last4('xxxx-1234')).toBe('1234');
+  });
+
+  test('with a card word on the line, 2 masks or an ellipsis are enough', () => {
+    expect(last4('VISA **1234')).toBe('1234');
+    expect(last4('CARD ...1234')).toBe('1234');
+    expect(last4('ACCT …5678')).toBe('5678');
+    expect(last4('MC XX 4321')).toBe('4321');
+    expect(last4('VISA**1234')).toBe('1234');
+    expect(last4('VISA...1234')).toBe('1234');
+    expect(last4('VISA…1234')).toBe('1234');
+  });
+
+  test('no last 4 from unmasked numbers, short masks or a fifth digit', () => {
+    expect(last4('#1234')).toBeNull();
+    expect(last4('ORDER **1234')).toBeNull();
+    expect(last4('ORDER ...1234')).toBeNull();
+    expect(last4('CARD #1234')).toBeNull();
+    expect(last4('1234')).toBeNull();
+    expect(last4('4000 0000 0000 0002')).toBeNull();
+    expect(last4('4000000000000002')).toBeNull();
+    expect(last4('XXXX12345')).toBeNull();
+    expect(last4('TAXXXX1234')).toBeNull();
+    expect(last4('CARD ... 2026-11-20')).toBeNull();
+  });
+
+  test('two different last 4s give null; the same one twice is kept', () => {
+    expect(last4('XXXX1234', 'XXXX5678')).toBeNull();
+    expect(last4('XXXX1234', 'VISA **1234')).toBe('1234');
+  });
+
+  test('a synthetic card receipt', () => {
+    expect(parsePayment(['SALE', 'VISA CREDIT', 'CARD # XXXXXXXXXXXX4242', 'TOTAL 9.99'])).toEqual({
+      payment_method: 'credit_card',
+      card_brand: 'visa',
+      card_last4: '4242',
+    });
   });
 });

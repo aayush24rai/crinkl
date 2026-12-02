@@ -3,6 +3,8 @@
 // Insert and Update list only the columns the contract grants to `authenticated`.
 
 export type ReceiptStatus = 'draft' | 'confirmed';
+export type PaymentMethod = 'cash' | 'credit_card' | 'debit_card' | 'check' | 'other' | 'unknown';
+export type CardBrand = 'visa' | 'mastercard' | 'amex' | 'discover';
 
 export type Firm = { id: string; name: string; created_at: string };
 export type FirmMember = { firm_id: string; user_id: string; created_at: string };
@@ -20,6 +22,10 @@ export type Receipt = {
   vendor: string | null;
   receipt_date: string | null;
   total_cents: number | null;
+  payment_method: PaymentMethod | null;
+  // Exactly 4 digits, and only with a card method (database checks). Never a full card number.
+  card_last4: string | null;
+  card_brand: CardBrand | null;
   status: ReceiptStatus;
   storage_path: string;
   created_by: string;
@@ -27,7 +33,10 @@ export type Receipt = {
   updated_at: string;
 };
 
-export type ReceiptFields = Pick<Receipt, 'vendor' | 'receipt_date' | 'total_cents'>;
+export type ReceiptFields = Pick<
+  Receipt,
+  'vendor' | 'receipt_date' | 'total_cents' | 'payment_method' | 'card_last4' | 'card_brand'
+>;
 
 type ReadOnly<Row> = { Row: Row; Insert: never; Update: never; Relationships: [] };
 

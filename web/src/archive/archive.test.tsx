@@ -39,6 +39,57 @@ describe('archive', () => {
     });
   });
 
+  test('payment filters go into the query and the URL', async () => {
+    const fake = fakeSupabase();
+    const view = renderWith(fake, '/archive');
+    await screen.findByText('No receipts match.');
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'debit_card' } });
+    fireEvent.change(screen.getByLabelText('Card brand'), { target: { value: 'visa' } });
+    fireEvent.change(screen.getByLabelText('Card last 4'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => {
+      const last = fake.queries.filter((q) => q.table === 'receipts').at(-1)!;
+      expect(last.ops).toContainEqual({ op: 'eq', args: ['payment_method', 'debit_card'] });
+      expect(last.ops).toContainEqual({ op: 'eq', args: ['card_brand', 'visa'] });
+      expect(last.ops).toContainEqual({ op: 'eq', args: ['card_last4', '1234'] });
+    });
+    // The form is rebuilt from the URL after a search.
+    expect((screen.getByLabelText('Card last 4') as HTMLInputElement).value).toBe('1234');
+    view.unmount();
+  });
+
+  test('payment filters in the URL that are not allowed are ignored', async () => {
+    const fake = fakeSupabase();
+    renderWith(fake, '/archive?method=bitcoin&brand=diners&last4=12345');
+    await screen.findByText('No receipts match.');
+    const ops = fake.queries.filter((q) => q.table === 'receipts').at(-1)!.ops;
+    for (const column of ['payment_method', 'card_brand', 'card_last4']) {
+      expect(ops.some((o) => o.op === 'eq' && o.args[0] === column)).toBe(false);
+    }
+  });
+
+  test('a card last 4 that is not 4 digits shows an error and does not search', async () => {
+    const fake = fakeSupabase();
+    renderWith(fake, '/archive');
+    await screen.findByText('No receipts match.');
+    const before = fake.queries.length;
+    fireEvent.change(screen.getByLabelText('Card last 4'), { target: { value: '12a' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/last 4 digits/);
+    expect(fake.queries.length).toBe(before);
+    // A valid value clears the error, even when the search itself doesn't change.
+    fireEvent.change(screen.getByLabelText('Card last 4'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  test('a row shows the card brand and last 4', async () => {
+    const r = draftReceipt({ payment_method: 'credit_card', card_brand: 'amex', card_last4: '0005' });
+    const fake = fakeSupabase({}, { receipts: () => ({ data: [r], error: null }) });
+    renderWith(fake, '/archive');
+    expect(await screen.findByText('American Express ··0005')).toBeTruthy();
+  });
+
   test('"Show more" adds the next page; a new search starts over', async () => {
     const make = (n: number, prefix: string) =>
       Array.from({ length: n }, (_, i) =>

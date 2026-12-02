@@ -359,6 +359,7 @@ select:focus-visible {
 
 .filters label:first-child,
 .filters label:nth-child(2),
+.filters .error,
 .filters button {
   grid-column: 1 / -1;
 }

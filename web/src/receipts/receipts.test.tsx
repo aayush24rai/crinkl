@@ -3,10 +3,12 @@ import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CapturePage } from '../capture/CapturePage';
 import { SIGNED_URL_SECONDS } from '../lib/supabase';
+import type { Receipt, ReceiptFields } from '../lib/types';
 import { PhotoRejected } from '../photo/process';
 import { CLIENT_ID, draftReceipt, FIRM_ID, fakeSupabase, type Op } from '../test/fakeSupabase';
 import { renderWith } from '../test/render';
 import { captureReceipt, deleteDraft, signedUrl, signedUrls, storagePath } from './api';
+import { cardHint, rememberCardHint } from './cardHints';
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -15,7 +17,15 @@ beforeEach(() => {
 });
 
 const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
-const fields = { vendor: 'Sample Hardware', receipt_date: '2026-11-20', total_cents: 1234 };
+// Synthetic values only.
+const fields: ReceiptFields = {
+  vendor: 'Sample Hardware',
+  receipt_date: '2026-11-20',
+  total_cents: 1234,
+  payment_method: 'credit_card',
+  card_brand: 'visa',
+  card_last4: '1234',
+};
 const isWrite = (ops: Op[], op: string) => ops.some((o) => o.op === op);
 
 describe('captureReceipt (upload order)', () => {
@@ -99,6 +109,34 @@ describe('captureReceipt (upload order)', () => {
     expect(result.prefilled).toBe(false);
     expect(fake.log).toEqual(['db:receipts:insert', 'storage:upload']);
   });
+
+  test('without a card method, the brand and last 4 are kept as a hint, not saved', async () => {
+    const fake = fakeSupabase();
+    const ocrFields: ReceiptFields = { ...fields, payment_method: null, card_brand: 'amex', card_last4: '9876' };
+    const result = await captureReceipt(
+      { supabase: fake.client, prepare: async () => jpeg, ocr: async () => ocrFields },
+      FIRM_ID,
+      CLIENT_ID,
+    );
+    const update = fake.queries[1]!.ops.find((o) => o.op === 'update')!.args[0];
+    expect(update).toEqual({ vendor: 'Sample Hardware', receipt_date: '2026-11-20', total_cents: 1234, payment_method: null });
+    expect(cardHint(result.receiptId)).toEqual({ card_brand: 'amex', card_last4: '9876' });
+    expect(result.prefilled).toBe(true);
+  });
+
+  test('with a cash method, card details are neither saved nor kept as a hint', async () => {
+    const fake = fakeSupabase();
+    const result = await captureReceipt(
+      { supabase: fake.client, prepare: async () => jpeg, ocr: async () => ({ ...fields, payment_method: 'cash' }) },
+      FIRM_ID,
+      CLIENT_ID,
+    );
+    const update = fake.queries[1]!.ops.find((o) => o.op === 'update')!.args[0];
+    expect(update).toMatchObject({ payment_method: 'cash' });
+    expect(update).not.toHaveProperty('card_last4');
+    expect(update).not.toHaveProperty('card_brand');
+    expect(cardHint(result.receiptId)).toBeNull();
+  });
 });
 
 describe('deleteDraft', () => {
@@ -152,7 +190,7 @@ describe('review page', () => {
   });
 
   test('confirm saves the fields and the confirmed status in one update', async () => {
-    const r = draftReceipt();
+    const r = draftReceipt(fields);
     let confirmed = false;
     const fake = fakeSupabase({}, {
       receipts: (ops) => {
@@ -171,6 +209,88 @@ describe('review page', () => {
     expect(confirmed).toBe(true);
     const update = fake.queries.find((q) => isWrite(q.ops, 'update'))!;
     expect(update.ops.find((o) => o.op === 'update')!.args[0]).toEqual({ ...fields, status: 'confirmed' });
+  });
+
+  // A draft review page whose update answers with the row it was sent.
+  function reviewDraft(overrides: Partial<Receipt> = {}) {
+    const r = draftReceipt(overrides);
+    const fake = fakeSupabase({}, {
+      receipts: (ops) => {
+        const update = ops.find((o) => o.op === 'update');
+        if (update) return { data: [{ ...r, ...(update.args[0] as object) }], error: null };
+        return { data: r, error: null };
+      },
+      clients: () => ({ data: { name: 'Sample Client' }, error: null }),
+    });
+    renderWith(fake, `/receipts/${r.id}`);
+    const sent = () => fake.queries.find((q) => isWrite(q.ops, 'update'))?.ops.find((o) => o.op === 'update')!.args[0];
+    return { fake, r, sent };
+  }
+
+  test('Confirm is disabled until a payment method is chosen', async () => {
+    reviewDraft();
+    const confirm = await screen.findByRole('button', { name: 'Confirm' });
+    expect(confirm).toHaveProperty('disabled', true);
+    expect(screen.getByText('Choose a payment method to confirm.')).toBeTruthy();
+    expect(screen.queryByLabelText('Card last 4')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    expect(confirm).toHaveProperty('disabled', false);
+  });
+
+  test('choosing cash hides and clears the card fields, and they are not saved', async () => {
+    const { sent } = reviewDraft({ payment_method: 'debit_card', card_brand: 'visa', card_last4: '1234' });
+    expect(((await screen.findByLabelText('Card last 4')) as HTMLInputElement).value).toBe('1234');
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    expect(screen.queryByLabelText('Card last 4')).toBeNull();
+    expect(screen.queryByLabelText('Card brand')).toBeNull();
+    // Back to a card method: the old values are gone.
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'credit_card' } });
+    expect((screen.getByLabelText('Card last 4') as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+    await screen.findByText('Saved. It still needs to be confirmed.');
+    expect(sent()).toMatchObject({ payment_method: 'cash', card_brand: null, card_last4: null });
+  });
+
+  test.each(['123', '12a4', '１２３４'])('a last 4 of %s blocks saving', async (bad) => {
+    const { fake } = reviewDraft({ payment_method: 'credit_card' });
+    fireEvent.change(await screen.findByLabelText('Card last 4'), { target: { value: bad } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/last 4 digits/);
+    expect(fake.queries.some((q) => isWrite(q.ops, 'update'))).toBe(false);
+  });
+
+  test('an OCR card hint shows with no method and is saved once staff choose credit or debit', async () => {
+    const id = '00000000-0000-4000-8000-0000000000a2';
+    rememberCardHint(id, { card_brand: 'discover', card_last4: '4321' });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { sent } = reviewDraft({ id });
+    expect(await screen.findByText(/Card details were found/)).toBeTruthy();
+    expect((screen.getByLabelText('Card last 4') as HTMLInputElement).value).toBe('4321');
+    expect((screen.getByLabelText('Card brand') as HTMLSelectElement).value).toBe('discover');
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'debit_card' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await screen.findByText(/Confirmed\. It can't be changed/);
+    expect(sent()).toMatchObject({ payment_method: 'debit_card', card_brand: 'discover', card_last4: '4321', status: 'confirmed' });
+    expect(cardHint(id)).toBeNull();
+  });
+
+  test('a card hint is not saved without a card method', async () => {
+    const id = '00000000-0000-4000-8000-0000000000a3';
+    rememberCardHint(id, { card_brand: 'visa', card_last4: '1111' });
+    const { sent } = reviewDraft({ id });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save for later' }));
+    await screen.findByText('Saved. It still needs to be confirmed.');
+    expect(sent()).toMatchObject({ payment_method: null, card_brand: null, card_last4: null });
+    // Not saved yet, so the hint stays for the next visit.
+    expect(cardHint(id)).toEqual({ card_brand: 'visa', card_last4: '1111' });
+  });
+
+  test('the confirmed view shows the payment fields', async () => {
+    reviewDraft({ status: 'confirmed', payment_method: 'credit_card', card_brand: 'mastercard', card_last4: '5555' });
+    expect(await screen.findByText('Credit card')).toBeTruthy();
+    expect(screen.getByText('Mastercard')).toBeTruthy();
+    expect(screen.getByText('5555')).toBeTruthy();
   });
 });
 

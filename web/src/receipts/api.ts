@@ -1,5 +1,7 @@
 import { BUCKET, SIGNED_URL_SECONDS, type Supabase } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
+import { rememberCardHint } from './cardHints';
+import { isCardMethod } from './payment';
 
 export function storagePath(firmId: string, clientId: string, receiptId: string): string {
   return `${firmId}/${clientId}/${receiptId}.jpg`;
@@ -65,10 +67,17 @@ export async function captureReceipt(
   } catch {
     return { receiptId, prefilled: false };
   }
-  if (fields.vendor === null && fields.receipt_date === null && fields.total_cents === null) {
-    return { receiptId, prefilled: false };
+  if (Object.values(fields).every((v) => v === null)) return { receiptId, prefilled: false };
+  const { card_brand, card_last4, ...rest } = fields;
+  // The database takes a brand or last 4 only with a card method. With no method
+  // found, the review screen shows them and staff choose credit or debit.
+  if (fields.payment_method === null && (card_brand !== null || card_last4 !== null)) {
+    rememberCardHint(receiptId, { card_brand, card_last4 });
   }
-  const { error: updateError } = await supabase.from('receipts').update(fields).eq('id', receiptId);
+  const { error: updateError } = await supabase
+    .from('receipts')
+    .update(isCardMethod(fields.payment_method) ? fields : rest)
+    .eq('id', receiptId);
   return { receiptId, prefilled: !updateError };
 }
 
