@@ -1,5 +1,27 @@
 import { describe, expect, test } from 'vitest';
-import { findDate, parsePayment, parseReceipt, parseTotal, parseVendor } from './parse';
+import {
+  findDate,
+  linesFromBlocks,
+  localToday,
+  parseOcr,
+  parsePayment,
+  parseReceipt,
+  parseTotal,
+  parseVendor,
+  type OcrLine,
+} from './parse';
+
+const TODAY = '2026-12-01';
+
+// Synthetic OCR lines: each word is "text" or "text@confidence" (default 95).
+function ocr(...lines: string[]): OcrLine[] {
+  return lines.map((line) => ({
+    words: line.split(' ').map((w) => {
+      const at = w.lastIndexOf('@');
+      return at > 0 ? { text: w.slice(0, at), confidence: Number(w.slice(at + 1)) } : { text: w, confidence: 95 };
+    }),
+  }));
+}
 
 // Synthetic receipt texts only.
 const sample = `
@@ -19,7 +41,7 @@ const sample = `
 
 describe('parseReceipt', () => {
   test('reads vendor, date and total from a synthetic receipt', () => {
-    expect(parseReceipt(sample)).toEqual({
+    expect(parseReceipt(sample, TODAY)).toEqual({
       vendor: 'SAMPLE HARDWARE CO',
       receipt_date: '2026-11-20',
       total_cents: 1889,
@@ -30,7 +52,7 @@ describe('parseReceipt', () => {
   });
 
   test('empty text gives all nulls', () => {
-    expect(parseReceipt('')).toEqual({
+    expect(parseReceipt('', TODAY)).toEqual({
       vendor: null,
       receipt_date: null,
       total_cents: null,
@@ -171,5 +193,200 @@ describe('parsePayment', () => {
       card_brand: 'visa',
       card_last4: '4242',
     });
+  });
+});
+
+// One case for each misread on the owner's real receipts (described, never committed).
+describe('reported failures', () => {
+  test('a vendor line of random characters is left empty, not filled', () => {
+    expect(parseOcr(ocr('~Qx/ %:%$ ;Ii', '11/20/2026', 'TOTAL 5.00'), TODAY).fields.vendor).toBeNull();
+    // Letters but low confidence: the same garbage, read as letters.
+    expect(parseOcr(ocr('Eeiaw@31 Rnmm@28', 'TOTAL 5.00'), TODAY).fields.vendor).toBeNull();
+  });
+
+  test('a clear 11/24/26 is read as 2026-11-24', () => {
+    expect(parseReceipt('SAMPLE CAFE\n11/24/26 09:14\nTOTAL 5.00', TODAY).receipt_date).toBe('2026-11-24');
+  });
+
+  test('an unsure date is prefilled and marked; a very unsure one is left empty', () => {
+    const unsure = parseOcr(ocr('SAMPLE CAFE', '01/24/26@62 09:14'), TODAY);
+    expect(unsure.fields.receipt_date).toBe('2026-01-24');
+    expect(unsure.check).toEqual(['receipt_date']);
+    const garbled = parseOcr(ocr('SAMPLE CAFE', '01/24/26@40 09:14'), TODAY);
+    expect(garbled.fields.receipt_date).toBeNull();
+    expect(garbled.check).toEqual([]);
+  });
+
+  test('the total, not the subtotal', () => {
+    const r = parseOcr(ocr('SAMPLE MARKET', 'SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL 18.89', 'AMEX TEND 18.89'), TODAY);
+    expect(r.fields.total_cents).toBe(1889);
+    expect(r.check).not.toContain('total_cents');
+  });
+
+  test('AMERICAN EXPRESS 1234, printed unmasked, gives the brand, last 4 and credit card', () => {
+    expect(parsePayment(['AMERICAN EXPRESS 1234', 'TOTAL 18.89'])).toEqual({
+      payment_method: 'credit_card',
+      card_brand: 'amex',
+      card_last4: '1234',
+    });
+  });
+
+  test('a date in the future is never prefilled; an earlier date on the receipt is used', () => {
+    expect(parseReceipt('SAMPLE CAFE\n12/02/2026\nTOTAL 5.00', TODAY).receipt_date).toBeNull();
+    expect(parseReceipt('SAMPLE CAFE\nEXP 03/2027 12/31/2026\n11/20/2026\nTOTAL 5.00', TODAY).receipt_date).toBe('2026-11-20');
+    expect(parseReceipt('SAMPLE CAFE\n12/01/2026', TODAY).receipt_date).toBe('2026-12-01');
+  });
+});
+
+describe('total lines', () => {
+  test('grand total, amount due and balance due beat a plain total', () => {
+    expect(parseTotal(['TOTAL 10.00', 'GRAND TOTAL 12.00', 'THANK YOU'])).toBe(1200);
+    expect(parseTotal(['AMOUNT DUE 9.00', 'TOTAL SAVINGS 3.00'])).toBe(900);
+  });
+  test('subtotal in any spelling, tax, tendered and change are never the total', () => {
+    expect(parseTotal(['SUB TOTAL 10.00', 'SUB-TOTAL 10.00', 'TAX 0.80', 'TENDERED 20.00', 'CHANGE 9.20'])).toBeNull();
+    expect(parseTotal(['Item 3.00', 'CASH TEND 20.00', 'CHANGE DUE 17.00'])).toBe(300);
+  });
+  test('a total label with its amount on the next line', () => {
+    expect(parseTotal(['SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL', '$18.89'])).toBe(1889);
+  });
+  test('a total that is really the subtotal is replaced by subtotal + tax when that is printed', () => {
+    const r = parseOcr(ocr('SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL 17.49', 'VISA SALE 18.89'), TODAY);
+    expect(r.fields.total_cents).toBe(1889);
+    expect(r.check).toContain('total_cents');
+  });
+  test('numbers that do not add up keep the total and mark it', () => {
+    const r = parseOcr(ocr('SUBTOTAL 17.49', 'TAX 1.40', 'TOTAL 19.99'), TODAY);
+    expect(r.fields.total_cents).toBe(1999);
+    expect(r.check).toContain('total_cents');
+  });
+  test('a total from the largest-amount fallback is marked', () => {
+    const r = parseOcr(ocr('Coffee 3.50', 'Bagel 2.25', 'Paid 5.75'), TODAY);
+    expect(r.fields.total_cents).toBe(575);
+    expect(r.check).toContain('total_cents');
+  });
+  test('a low-confidence total amount is left empty', () => {
+    expect(parseOcr(ocr('TOTAL 18.89@45'), TODAY).fields.total_cents).toBeNull();
+  });
+});
+
+describe('card after a brand, tender lines, Amex', () => {
+  const last4 = (...lines: string[]) => parsePayment(lines).card_last4;
+  const method = (...lines: string[]) => parsePayment(lines).payment_method;
+  const brand = (...lines: string[]) => parsePayment(lines).card_brand;
+
+  test('exactly 4 digits right after a brand', () => {
+    expect(last4('AMEX 0000')).toBe('0000');
+    expect(last4('VISA 1234')).toBe('1234');
+    expect(last4('VISA: 1234')).toBe('1234');
+    expect(last4('MASTERCARD #9999 18.89')).toBe('9999');
+  });
+
+  test('never from a full card number, an amount, a date or 5 digits', () => {
+    expect(last4('VISA 9999 9999 9999 9999')).toBeNull();
+    expect(last4('VISA 9999-9999-9999-9999')).toBeNull();
+    expect(last4('AMEX 9999 999999 99999')).toBeNull();
+    expect(last4('VISA 1234.56')).toBeNull();
+    expect(last4('VISA 1,234.56')).toBeNull();
+    expect(last4('VISA 2026-11-20')).toBeNull();
+    expect(last4('AMEX 12345')).toBeNull();
+    // OCR noise in the second group of a full number: still not a last 4.
+    expect(last4('VISA 9999 O999 9999 9999')).toBeNull();
+    expect(last4('VISA 9999 - 9999 - 9999 - 9999')).toBeNull();
+    expect(last4('VISA 9999\u00a09999 9999 9999')).toBeNull();
+    // A word after the 4 digits is fine.
+    expect(last4('AMEX 1234 TEND 18.89')).toBe('1234');
+    expect(last4('VISAGE 1234')).toBeNull();
+  });
+
+  test('Amex alone means credit card', () => {
+    expect(method('AMEX TEND 18.89')).toBe('credit_card');
+    expect(method('AMEX', 'CREDIT')).toBe('credit_card');
+  });
+
+  test('Amex with CASH or DEBIT leaves the method for staff to choose', () => {
+    expect(parsePayment(['WE ACCEPT AMEX', 'CASH 20.00'])).toEqual({
+      payment_method: null,
+      card_brand: 'amex',
+      card_last4: null,
+    });
+    expect(method('AMEX', 'DEBIT')).toBeNull();
+  });
+
+  test('the tender line brand wins over a "we accept" footer', () => {
+    expect(brand('VISA SALE 18.89', 'WE ACCEPT VISA MASTERCARD AMEX DISCOVER')).toBe('visa');
+    expect(brand('MC **9999', 'WE ACCEPT VISA MC AMEX')).toBe('mastercard');
+    expect(brand('WE ACCEPT VISA MASTERCARD')).toBeNull();
+  });
+
+  test('a visa without a method word still leaves the method empty', () => {
+    expect(method('VISA SALE 18.89')).toBeNull();
+  });
+});
+
+describe('confidence', () => {
+  test('fields below 80 are prefilled and marked; at 80 they are not', () => {
+    const r = parseOcr(ocr('SAMPLE@79 CAFE', '11/20/2026', 'TOTAL 5.00@80', 'CASH@60'), TODAY);
+    expect(r.fields).toMatchObject({ vendor: 'SAMPLE CAFE', total_cents: 500, payment_method: 'cash' });
+    expect(r.check).toEqual(['vendor', 'payment_method']);
+  });
+  test('the last 4 is dropped when its digits are unsure', () => {
+    expect(parseOcr(ocr('VISA **1234@30'), TODAY).fields.card_last4).toBeNull();
+  });
+});
+
+describe('helpers', () => {
+  test('linesFromBlocks keeps only each word text and confidence', () => {
+    const blocks = [
+      {
+        paragraphs: [
+          { lines: [{ words: [{ text: 'SAMPLE', confidence: 91, bbox: {} }, { text: 'CAFE', confidence: 88 }] }] },
+          { lines: [{ words: [{ text: 'TOTAL', confidence: 90 }] }] },
+        ],
+      },
+    ];
+    expect(linesFromBlocks(blocks)).toEqual([
+      { words: [{ text: 'SAMPLE', confidence: 91 }, { text: 'CAFE', confidence: 88 }] },
+      { words: [{ text: 'TOTAL', confidence: 90 }] },
+    ]);
+  });
+  test('localToday is the local calendar date', () => {
+    expect(localToday(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+  });
+});
+
+// Cases from the code review.
+describe('review cases', () => {
+  test('a garbled logo line above the name gives way to the name', () => {
+    expect(parseOcr(ocr('Wea@20 Rrm@25', 'SAMPLE HARDWARE', 'TOTAL 5.00'), TODAY).fields.vendor).toBe('SAMPLE HARDWARE');
+  });
+  test('a "thank you for your purchase, we accept …" footer does not hide the tender brand', () => {
+    expect(parsePayment(['AMEX TEND 18.89', 'THANK YOU FOR YOUR PURCHASE WE ACCEPT VISA MC AMEX DISCOVER'])).toEqual({
+      payment_method: 'credit_card',
+      card_brand: 'amex',
+      card_last4: null,
+    });
+    expect(parsePayment(['SALE ITEMS FINAL - WE ACCEPT VISA MC', 'MC TEND 9.99']).card_brand).toBe('mastercard');
+  });
+  test('a tip is part of the total that adds up', () => {
+    const r = parseOcr(ocr('SUBTOTAL 20.00', 'TAX 1.65', 'AMOUNT 21.65', 'TIP 4.00', 'TOTAL 25.65'), TODAY);
+    expect(r.fields.total_cents).toBe(2565);
+    expect(r.check).not.toContain('total_cents');
+  });
+  test('a fallback total stays marked even when it adds up', () => {
+    const r = parseOcr(ocr('SUBTOTAL 10.00', 'TAX 0.80', 'VISA 10.80'), TODAY);
+    expect(r.fields.total_cents).toBe(1080);
+    expect(r.check).toContain('total_cents');
+  });
+  test('a pre-tax subtotal is not a tax amount', () => {
+    const r = parseOcr(ocr('PRE-TAX SUBTOTAL 10.00', 'SALES TAX 0.80', 'TOTAL 10.80'), TODAY);
+    expect(r.fields.total_cents).toBe(1080);
+    expect(r.check).not.toContain('total_cents');
+  });
+  test('a future date earlier on a line does not hide a past date later on it', () => {
+    expect(parseReceipt('SAMPLE SHOP\nRETURN BY 12/31/2026 SOLD 11/20/2026', TODAY).receipt_date).toBe('2026-11-20');
+  });
+  test('a misread too unsure to prefill does not cancel a clear last 4', () => {
+    expect(parseOcr(ocr('VISA **1234', 'VISA **1284@30'), TODAY).fields.card_last4).toBe('1234');
   });
 });

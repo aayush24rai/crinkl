@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useSupabase } from '../lib/supabase';
-import type { Client, ReceiptFields } from '../lib/types';
+import type { Client } from '../lib/types';
+import type { OcrResult } from '../ocr/parse';
 import { readReceipt, stopOcr } from '../ocr/worker';
 import { FULL_CROP, isFullCrop, type CropBox } from '../photo/math';
 import { processPhoto } from '../photo/process';
@@ -32,7 +33,7 @@ const STATUS_TEXT: Record<Status, string> = {
 
 export type CaptureServices = {
   process: typeof processPhoto;
-  ocr: (image: Blob) => Promise<ReceiptFields>;
+  ocr: (file: Blob, crop: CropBox) => Promise<OcrResult>;
 };
 
 const defaultServices: CaptureServices = { process: processPhoto, ocr: readReceipt };
@@ -99,7 +100,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
         {
           supabase,
           prepare: () => services.process(item.file, item.crop),
-          ocr: services.ocr,
+          ocr: () => services.ocr(item.file, item.crop),
           onStep: (step) => update(item.key, { status: step, message: undefined }),
         },
         firmId,

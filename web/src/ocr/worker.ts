@@ -1,6 +1,7 @@
 import { createWorker, type Worker } from 'tesseract.js';
-import type { ReceiptFields } from '../lib/types';
-import { parseReceipt } from './parse';
+import type { CropBox } from '../photo/math';
+import { prepareOcrImage } from '../photo/ocrImage';
+import { linesFromBlocks, localToday, parseOcr, type OcrResult } from './parse';
 
 // Self-hosted assets only (web/CLAUDE.md). OEM 1 = LSTM only: only the LSTM core
 // builds are copied into public/tesseract/.
@@ -20,10 +21,12 @@ function getWorker(): Promise<Worker> {
   return worker;
 }
 
-// The OCR text stays inside this function: it is parsed into fields and dropped.
-export async function readReceipt(image: Blob): Promise<ReceiptFields> {
-  const { data } = await (await getWorker()).recognize(image);
-  return parseReceipt(data.text);
+// Reads a separate full-resolution copy of the photo, not the stored JPEG. The copy
+// and the OCR words stay inside this function: they are parsed into fields and dropped.
+export async function readReceipt(file: Blob, crop: CropBox): Promise<OcrResult> {
+  const image = await prepareOcrImage(file, crop);
+  const { data } = await (await getWorker()).recognize(image, {}, { blocks: true });
+  return parseOcr(linesFromBlocks(data.blocks ?? []), localToday());
 }
 
 export async function stopOcr(): Promise<void> {
