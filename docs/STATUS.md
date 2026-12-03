@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-01 (payment fields merged and applied; CI Playwright container, Dependabot version updates). Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-01 (payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes). Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -14,6 +14,7 @@ This is the single place to answer "where are we, and what's next?" Details live
   - The pilot web app (#11): sign-in with TOTP, first login, clients, capture, OCR prefill, review, and the archive.
   - The Safari photo fix (#12): photos upload in Safari and on iPhones, including HEIC.
   - Payment fields (#16, #15): method, card brand and card last 4 on receipts. #16 is the migration (columns, checks, backfill of confirmed rows to `unknown`, index, grants) and 47 pgTAP tests; #15 is the review screen, OCR prefill, in-memory card hints and archive filters.
+  - OCR parser fixes (web lane, PR pending, [spec](tasks/2026-12-01-web-ocr-parser-fixes.md)): a cut-short `AMERICAN EXPRES`, damaged `Total` labels, subtotal-only receipts (subtotal + tax, marked, else empty), dates that start mid-word (dropped after `{ } ] !`, marked after `[ |`), vendor scored by median word confidence, and a guarded "$ read as 5" fix.
 - **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date). The payment-fields migration (#16) was applied by hand on 2026-12-01.
 - **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout.
 - **Current goal:** a managed-services **pilot** for the firm by Tue 2026-12-01, decided 2026-11-29 ([journal](journal/2026-11-29.md)). The stack is [ADR 0015](decisions/0015-pilot-stack.md) (#8). The data and RLS contract is [docs/tasks/2026-11-29-pilot-contracts.md](tasks/2026-11-29-pilot-contracts.md) (#9).
@@ -77,6 +78,10 @@ This is the single place to answer "where are we, and what's next?" Details live
 - **Dependabot:** revisit the open Dependabot alerts after 2026-12-13. After the CI PR merges, check the Dependabot tab for config errors, and that security updates still open for the Playwright packages (version updates for them are ignored and bumped by hand with the CI image digest).
 - **CI image:** Dependabot doesn't update `container.image` in `.github/workflows/ci.yml`. Bump the Playwright image tag and digest by hand whenever `@playwright/test` changes, and at least each quarter.
 - **OCR prefill hardening (web lane, propose to the owner):** prefer a masked last 4 over a brand-adjacent one, and reject a brand-adjacent match when OCR wraps a card number onto the next line (for example `DISCOVER 6011` with the rest of the number on the next line). Add synthetic tests.
+- **OCR on busy backgrounds** (diagnostic, 2026-12-01): with `OCR_ADAPTIVE_THRESHOLD` on, an uncropped photo on a patterned surface reads as noise (no fields). Cropped, the threshold was the best variant. Decide: require or auto-crop before OCR, or skip the threshold on uncropped photos.
+- **OCR vendor:** a logo read as junk letters can still score just above 50 and beat the store name below it.
+- **OCR masked last 4:** the `****…1234` run reads as junk at confidence 0 on real photos, so it's never prefilled.
+- **OCR approach (open decision):** within ADR 0012 and 0015, evaluate better on-device OCR (e.g. PaddleOCR or docTR in the browser, or native OCR) against current Tesseract with a small benchmark of field accuracy and speed. Cloud or LLM extraction would require revisiting those ADRs.
 - **Pilot firm notes** (2026-12-01): staff use iPhones; receipts are a mix of cash and card; expect hundreds of receipts. They upload from Chrome and Edge on computers.
 - **From #16 (security reviewer, low):** check that `log_parameter_max_length_on_error` is 0 on the hosted project, so a rejected write in the SQL Editor doesn't log row values.
 - **From #15, owner decisions still open:** card last 4 in the archive URL (`?last4=`, like `?vendor=`), and clearing in-memory card hints on sign-out.
