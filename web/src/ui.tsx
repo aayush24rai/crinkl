@@ -39,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/clients">Clients</Link>
           <Link to="/archive">Receipts</Link>
           <Link to="/account/password">Password</Link>
+          <Link to="/help">Help</Link>
           <button type="button" className="link" onClick={() => void signOut()}>
             Sign out
           </button>

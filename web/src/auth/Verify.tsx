@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useSupabase } from '../lib/supabase';
 import { ErrorMessage, Page } from '../ui';
 import { CodeInput, SignOutLink } from './common';
@@ -35,7 +36,9 @@ export function Verify() {
           {busy ? 'Checking…' : 'Continue'}
         </button>
       </form>
-      <p className="hint">Lost your phone? Ask the owner to reset your account.</p>
+      <p className="hint">
+        Lost your phone? Ask the person who set up your Crinkl account to reset it. <Link to="/help">Help</Link>
+      </p>
       <SignOutLink />
     </Page>
   );

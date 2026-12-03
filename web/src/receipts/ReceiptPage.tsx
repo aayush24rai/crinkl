@@ -77,7 +77,7 @@ function ReceiptView({ receiptId }: { receiptId: string }) {
 function ConfirmedDetails({ receipt }: { receipt: Receipt }) {
   return (
     <div className="stack">
-      <p className="success">Confirmed. It can't be changed. Ask the owner if something is wrong.</p>
+      <p className="success">Confirmed. It can't be changed. Ask the person who set up your Crinkl account if something is wrong.</p>
       <dl className="details">
         <dt>Vendor</dt>
         <dd>{receipt.vendor ?? '—'}</dd>
