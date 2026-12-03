@@ -8,6 +8,7 @@ afterEach(cleanup);
 const SECTIONS = [
   'Taking good photos',
   'Check every field before you confirm',
+  'Download for a spreadsheet',
   'What Crinkl stores',
   'Where it is stored',
   'Who can see it',

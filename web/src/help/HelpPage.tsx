@@ -26,6 +26,15 @@ function HelpContent() {
         </p>
       </section>
       <section className="help-section">
+        <h2>Download for a spreadsheet</h2>
+        <p>
+          On Receipts, Download CSV saves the confirmed receipts that match your search, for Excel or QuickBooks. The
+          file is made in your browser. A vendor or client name that a spreadsheet could run as a formula gets an
+          apostrophe in front, so it is read as text. The file is not encrypted: keep it somewhere safe and delete it
+          when you're done.
+        </p>
+      </section>
+      <section className="help-section">
         <h2>What Crinkl stores</h2>
         <ul>
           <li>
