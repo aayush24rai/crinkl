@@ -10,7 +10,6 @@ const MIN_CONTRAST = 40; // gray levels between the light and dark groups
 const MIN_AREA = 0.1; // of the photo
 const MAX_BOX = 0.9; // of the photo: more than this and cropping gains nothing
 const MIN_FILL = 0.4; // of its box: below this it is scattered texture, not paper
-const MARGIN = 0.02; // of the photo's width or height, on each side
 // Opening (erode, then dilate) with a (2r+1)-pixel square removes bright lines and
 // specks narrower than that, so they can't join the receipt.
 const OPEN_RADIUS = 1;
@@ -21,9 +20,9 @@ const JOIN_MIN_AREA = 0.02; // of the photo: smaller pieces are never joined
 
 // Receipts are bright paper. Splits the pixels into light and dark (Otsu's method),
 // takes the largest connected light region (with any sizeable pieces right next to
-// it, so a fold doesn't cut the receipt in two), and returns its box plus a margin as
-// fractions of the photo. Returns null when it is unsure; the caller then uses the
-// whole photo.
+// it, so a fold doesn't cut the receipt in two), and returns the paper's own box, with
+// no margin, as fractions of the photo. Returns null when it is unsure; the caller
+// then uses the whole photo.
 export function detectReceipt(data: Uint8ClampedArray, width: number, height: number): CropBox | null {
   const total = width * height;
   if (total === 0) return null;
@@ -49,10 +48,10 @@ export function detectReceipt(data: Uint8ClampedArray, width: number, height: nu
   if (boxWidth * boxHeight > total * MAX_BOX) return null;
   if (region.count < boxWidth * boxHeight * MIN_FILL) return null;
   return {
-    left: Math.max(0, region.minX / width - MARGIN),
-    top: Math.max(0, region.minY / height - MARGIN),
-    right: Math.min(1, (region.maxX + 1) / width + MARGIN),
-    bottom: Math.min(1, (region.maxY + 1) / height + MARGIN),
+    left: region.minX / width,
+    top: region.minY / height,
+    right: (region.maxX + 1) / width,
+    bottom: (region.maxY + 1) / height,
   };
 }
 
