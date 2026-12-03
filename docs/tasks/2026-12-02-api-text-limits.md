@@ -42,7 +42,7 @@ Run from the repo root with Docker running: `web/node_modules/.bin/supabase db r
 - [x] Mutation check: changing `<= 200` to `<= 201` in the clients check on the local database makes at least one test fail (4 of 23 failed: 201 on insert, padded 201, 201 on update, the read-back). The database was reset afterwards.
 - [x] Must not change: every test in `01`–`07` still passes; policies, grants and the security definer set are unchanged (the migration adds only the do block and three checks; `01_api_surface` passes).
 - [x] Must not change: `git diff --name-only main` lists only the new migration, the new test file and this spec (`git status`: these three files, untracked).
-- [ ] PR opened from `api/text-limits` after the reviewer and security-reviewer subagents ran.
+- [x] PR opened from `api/text-limits` after the reviewer and security-reviewer subagents ran (#25; reviewer APPROVE, its two test nits fixed; security reviewer PASS, low notes in the PR).
 
 ## Follow-ups (not in this task)
 - Web lane: send null for a blank vendor, then a later migration rejects `''` and whitespace-only vendors.
