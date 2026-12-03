@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { fakeSupabase } from '../test/fakeSupabase';
 import { renderWith } from '../test/render';
@@ -49,6 +49,25 @@ describe('help page', () => {
     renderWith(fakeSupabase({ signedIn: false }), '/sign-in');
     await screen.findByRole('heading', { level: 1, name: 'Sign in to Crinkl' });
     expect(screen.getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('/help');
+  });
+
+  test.each([
+    ['the code-entry screen', { aal: 'aal1' as const }, {}, 'Enter your code'],
+    ['the waiting screen', {}, { firm_members: () => ({ data: [], error: null }) }, 'Almost ready'],
+  ])('%s links to it and names no "owner"', async (_name, auth, tables, heading) => {
+    const view = renderWith(fakeSupabase(auth, tables), '/clients');
+    await screen.findByRole('heading', { level: 1, name: heading });
+    expect(screen.getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('/help');
+    expect(view.container.textContent).toMatch(/the person who set up your Crinkl account/);
+    expect(view.container.textContent).not.toMatch(/\bowner\b/i);
+  });
+
+  test('the code-entry screen\'s Help link opens the page, without the nav', async () => {
+    renderWith(fakeSupabase({ aal: 'aal1' }), '/verify');
+    await screen.findByRole('heading', { level: 1, name: 'Enter your code' });
+    fireEvent.click(screen.getByRole('link', { name: 'Help' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeTruthy();
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   test('the text has no email address, phone number or URL', async () => {
