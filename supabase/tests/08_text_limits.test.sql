@@ -1,7 +1,7 @@
 -- Text length limits: names need a non-whitespace character and at most 200 characters (raw length);
--- vendor is at most 200 characters, with null and '' allowed.
+-- vendor is at most 200 characters, with null allowed (blank vendors: 09_vendor_not_blank).
 begin;
-select plan(27);
+select plan(25);
 
 -- Synthetic fixtures. Every file in supabase/tests repeats this block: each runs in its own transaction.
 --   Firm A  a0000000-0000-0000-0000-000000000000: users a1, a2; client A c1
@@ -163,15 +163,6 @@ select throws_ok(
   format('update public.receipts set vendor = %L where id = %L', repeat('v', 201), 'a0000000-0000-0000-0000-0000000000d2'),
   '23514', pg_temp.violates('receipts', 'receipts_vendor_length_check'),
   'receipts.vendor: 201 characters rejected on update'
-);
-select lives_ok(
-  $$ update public.receipts set vendor = '' where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
-  'receipts.vendor: empty accepted (blank vendor allowed for now)'
-);
-select results_eq(
-  $$ select vendor from public.receipts where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
-  $$ values ('') $$,
-  'the empty vendor is saved'
 );
 select lives_ok(
   $$ update public.receipts set vendor = null where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
