@@ -54,7 +54,7 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 
 ### Pilot (before v0.1; ADR 0015)
 
-- Capture and archive for the firm now, on managed services: invite-only email and password login with TOTP MFA, the client list, phone camera capture and many-photo upload, in-browser photo processing (shrink, black and white, contrast, manual crop; re-encoding strips EXIF and GPS), Tesseract.js OCR in the browser to prefill vendor, date and total with manual fixes, and a searchable archive by client, year, month and vendor. Stretch: several receipts cropped from one photo.
+- Capture and archive for the firm now, on managed services: invite-only email and password login with TOTP MFA, the client list, phone camera capture and many-photo upload, in-browser photo processing (shrink, black and white, contrast, manual crop; re-encoding strips EXIF and GPS), OCR in the browser (PP-OCRv5 mobile, ADR 0016) to prefill vendor, date and total with manual fixes, and a searchable archive by client, year, month and vendor. Stretch: several receipts cropped from one photo.
 - Stack: a Vite + React + TypeScript single-page app on the Cloudflare Pages free plan; Supabase free plan for auth, Postgres with RLS on every table (each with a test, policies require MFA) and a private storage bucket.
 - No receipt data goes to any outside processor beyond Supabase and Cloudflare. No backups; the firm keeps the paper receipts. No app-level encryption; ADR 0005 is revisited before the MVP. A write audit log, no read auditing yet.
 - One Supabase project and no staging before real firm data exists; the usability test runs on it with synthetic or printed receipts before any firm user is invited. A separate staging project is required before any change is tested after real firm data exists.
@@ -137,6 +137,7 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 | Firm dashboard in v0.1 | Staff work across many clients; the firm-wide "needs attention" view is the core value | Roadmap |
 | Pilot before matching: capture → OCR prefill → archive on managed services (Vite SPA on Cloudflare Pages, Supabase auth with TOTP MFA, Postgres with RLS, private storage), replacing the first-release plan on the custom platform | The firm needs to start now; buy generic plumbing (auth, database, storage), build what differentiates Crinkl; real client receipts still need MFA and tested RLS from day one | ADR 0015 |
 | Pilot photo processing and OCR in the browser; only the processed image is stored, EXIF and GPS stripped | Nothing goes to an outside processor; the firm keeps the paper originals | ADR 0015 |
+| Browser OCR with PaddleOCR: official PP-OCRv5 mobile models on onnxruntime-web, self-hosted and hash-checked | Reads photographed receipts far better than the pilot's first engine, and still nothing leaves the device | ADR 0016 |
 | Mobile-friendly web app with phone camera capture in the browser, not a native app | Staff photograph receipts on phones and review on desktop; one codebase, no app store review | Roadmap |
 | Eval harness (eval lane) and extraction (library lane) built in parallel; extraction merges only after the harness exists | Keeps both lanes busy while every extraction change is still measured (CLAUDE.md rule 6) | Roadmap |
 

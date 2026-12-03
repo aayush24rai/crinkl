@@ -2,13 +2,13 @@
 // a photo that can't be processed is rejected without writing anything. The test
 // photos are generated here; no image file is committed.
 import { expect, test } from '@playwright/test';
-import { CLIENT, EXIF_HEADER, mockSupabase, signIn, syntheticReceiptJpeg, withExif } from './support';
+import { CLIENT, EXIF_HEADER, mockSupabase, OCR_WORKER, signIn, syntheticReceiptJpeg, withExif } from './support';
 
 const CANARY = 'CRINKL-EXIF-CANARY-1f3a';
 
 test.beforeEach(async ({ page }) => {
-  // Tesseract isn't under test here; keep the specs fast.
-  await page.route('**/tesseract/**', (route) => route.abort());
+  // OCR isn't under test here; keep the specs fast.
+  await page.route(OCR_WORKER, (route) => route.abort());
 });
 
 test('EXIF and GPS are stripped before upload', async ({ page, context }) => {

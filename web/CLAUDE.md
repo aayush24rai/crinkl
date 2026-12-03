@@ -14,17 +14,10 @@ Everything else is denied. `lanes.toml` is the source of truth. If you need a de
 - **Accounts:** no email-based flows (invite, magic link, sign-up, password reset, email change). First login is TOTP enrollment, then a required password change that sends the current (temporary) password (see the contract). After any password change, call `auth.signOut({ scope: 'others' })`. A user with no `firm_members` row yet sees an "ask the owner to finish setup" screen.
 - **Receipts:** a confirmed receipt is locked; the UI offers no edit or delete for it. Confirm only after the photo is uploaded. Delete a draft's photo first, then its row.
 - **No outside requests:** the app talks only to its own origin and the Supabase project. No CDNs, web fonts, analytics, error trackers or third-party scripts. The CSP in `public/_headers` enforces this; don't work around it (no inline scripts, no `eval`, no `data:` images). Realtime is not used: there is no `wss:` origin, and the answer is not a wildcard.
-- **Tesseract.js** uses only the self-hosted assets that `npm run assets` copies into `public/tesseract/`:
-  ```ts
-  createWorker('eng', 1, {
-    workerPath: '/tesseract/worker.min.js',
-    corePath: '/tesseract/',
-    langPath: '/tesseract',
-    gzip: false,
-    workerBlobURL: false,
-  });
-  ```
-  OEM 1 (LSTM only) is required: only the LSTM core builds are copied.
+- **OCR** (ADR 0016) is PP-OCRv5 mobile on `onnxruntime-web`, in the module worker `src/ocr/ppocr.worker.ts`, from the app's own origin only:
+  - Import `onnxruntime-web/wasm` and its wasm through Vite (`?url`), with `numThreads = 1` (no COEP) and `proxy = false`. No CDN paths and no `blob:` workers.
+  - The models are the committed, hash-named files in `public/models/` (`src/ocr/ppocr/models.ts`), checked by `e2e/models.spec.ts`. Don't change, replace or fetch models; propose it to the owner (`public/models/README.md` says how they are updated).
+  - The pipeline follows PaddleOCR's official code; `db-golden.test.ts` holds the parity check. A change to it, or to the cut-offs in `src/ocr/parse.ts`, needs the local benchmark (`scripts/ocr-bench.mjs`), whose output is counts only.
 - **Photos:** process in the browser (shrink, black and white, contrast, crop) and re-encode to JPEG, which strips EXIF and GPS. **Never upload the raw photo.** If processing fails, reject the photo. Only the processed image is stored.
 - **Storage:** signed URLs expire in 300 seconds or less. Never create public URLs.
 - **No receipt data in logs:** no vendor, amounts, OCR text or images in `console.*`, errors or analytics.
@@ -36,7 +29,7 @@ The lane guard hook, a permission rule, or the CI `lane-scope` check may stop yo
 ## Commands
 ```sh
 npm ci                     # install (install scripts are off: web/.npmrc)
-npm run dev                # copies Tesseract assets, starts Vite
+npm run dev                # starts Vite
 npm run typecheck && npm run lint && npm test && npm run build
 npm run test:e2e           # Playwright (run `npx playwright install chromium` once)
 ```

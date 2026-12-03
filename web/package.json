@@ -6,9 +6,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "assets": "node scripts/copy-tesseract-assets.mjs",
-    "dev": "npm run assets && vite",
-    "build": "npm run assets && vite build",
+    "dev": "vite",
+    "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint .",
@@ -17,11 +16,10 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",
-    "@tesseract.js-data/eng": "1.0.0",
+    "onnxruntime-web": "1.31.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router-dom": "7.18.5",
-    "tesseract.js": "7.0.0"
+    "react-router-dom": "7.18.5"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

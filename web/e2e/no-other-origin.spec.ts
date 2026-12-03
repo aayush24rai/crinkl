@@ -3,6 +3,7 @@
 // archive) against a mocked Supabase, under the production CSP, and checks every
 // request the page and its workers made.
 import { expect, test } from '@playwright/test';
+import { MODEL_FILES } from '../src/ocr/ppocr/models';
 import { APP_ORIGIN, CLIENT, mockSupabase, signIn, SUPABASE_URL, syntheticReceiptJpeg } from './support';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -33,13 +34,11 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
   await page.getByRole('link', { name: 'Check details' }).click();
   await expect(page.getByRole('heading', { name: 'Check receipt' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Receipt' })).toBeVisible();
-  // OCR prefill is best effort; make sure every field is filled before confirming.
-  const vendor = page.getByLabel('Vendor');
-  if (!(await vendor.inputValue())) await vendor.fill('Sample Store');
-  const date = page.getByLabel('Date');
-  if (!(await date.inputValue())) await date.fill('2026-11-20');
-  const total = page.getByLabel('Total ($)');
-  if (!(await total.inputValue())) await total.fill('13.00');
+  // Real PP-OCR, run from the app's own files, prefilled the synthetic receipt.
+  await expect(page.getByLabel('Vendor')).toHaveValue('SAMPLE STORE');
+  await expect(page.getByLabel('Date')).toHaveValue('2026-11-20');
+  await expect(page.getByLabel('Total ($)')).toHaveValue('13.00');
+  // The receipt names no payment method, so staff pick one before confirming.
   const method = page.getByLabel('Payment method');
   if (!(await method.inputValue())) {
     await expect(page.getByRole('button', { name: 'Confirm' })).toBeDisabled();
@@ -59,10 +58,12 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
   expect(state.cspViolations, 'CSP violations').toEqual([]);
   const origins = new Set(state.requests.filter((u) => u.startsWith('http')).map((u) => new URL(u).origin));
   expect([...origins].sort()).toEqual([APP_ORIGIN, SUPABASE_URL].sort());
-  for (const asset of ['/tesseract/worker.min.js', '/tesseract/eng.traineddata']) {
+  for (const asset of Object.values(MODEL_FILES)) {
     expect(state.requests, `${asset} served by the app`).toContain(`${APP_ORIGIN}${asset}`);
   }
-  expect(state.requests.some((u) => u.startsWith(`${APP_ORIGIN}/tesseract/tesseract-core-`))).toBe(true);
+  const served = (re: RegExp) => state.requests.some((u) => u.startsWith(`${APP_ORIGIN}/assets/`) && re.test(u));
+  expect(served(/\/ort-wasm-simd-threaded[^/]*\.wasm$/), 'ONNX Runtime wasm served by the app').toBe(true);
+  expect(served(/\/ppocr\.worker[^/]*\.js$/), 'OCR worker served by the app').toBe(true);
   expect(state.signedExpiries.length).toBeGreaterThan(0);
   expect(Math.max(...state.signedExpiries)).toBeLessThanOrEqual(300);
   expect(state.writes).toEqual(['insert receipts', 'upload', 'update receipts', 'update receipts']);

@@ -27,7 +27,7 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 
 ### Pilot (ADR 0015; owner decision 2026-11-29)
 The first thing the firm uses is the **pilot**: receipt capture and an archive, with no matching, on managed services (ADR 0015). It replaces the earlier "first release" plan, which built the same scope on the custom platform (Phases 5–7). The MVP below (v0.1 with card and cash matching) is unchanged.
-- **Scope in:** sign in with email, password and TOTP MFA (invite-only) → pick a client → photograph receipts on a phone, or upload many at once → in-browser processing (shrink, black and white, contrast, manual crop; re-encoding strips EXIF and GPS) → Tesseract.js OCR prefills vendor, date and total, staff fix fields by hand → find receipts in a searchable archive organized by client, year, month and vendor.
+- **Scope in:** sign in with email, password and TOTP MFA (invite-only) → pick a client → photograph receipts on a phone, or upload many at once → in-browser processing (shrink, black and white, contrast, manual crop; re-encoding strips EXIF and GPS) → in-browser OCR (PP-OCRv5 mobile, ADR 0016) prefills vendor, date and total, staff fix fields by hand → find receipts in a searchable archive organized by client, year, month and vendor.
 - **Stretch:** several receipts cropped from one photo.
 - **Scope out (after the pilot):** matching, statements, the eval harness, the audit pack, quotas, the job queue, the LLM extraction path, app-level encryption (ADR 0005 is revisited before the MVP).
 - **Stack:** Vite + React + TypeScript single-page app on the Cloudflare Pages free plan; Supabase free plan for auth, Postgres with RLS on every table (each with a test, policies require `aal2`) and a private storage bucket. No receipt data goes to any outside processor beyond Supabase and Cloudflare. No backups; the firm keeps the paper receipts.
@@ -37,7 +37,7 @@ The first thing the firm uses is the **pilot**: receipt capture and an archive, 
   1. *Owner docs PR:* ADR 0015, lanes activated (this step).
   2. *Contracts PR:* tables (firms, staff, clients, receipts), the storage layout, shared types.
   3. *In parallel,* via `tools/lane-session.sh`. **api lane** (`supabase/migrations/`, `supabase/tests/`): migrations, RLS and storage policies, isolation tests; every table has RLS plus a test. **web lane** (`web/`): the mobile-first UI, photo processing, upload, archive.
-  4. Browser OCR prefill (Tesseract.js) plus manual entry.
+  4. Browser OCR prefill plus manual entry (PP-OCRv5 mobile since ADR 0016).
   5. Deploy to Cloudflare Pages.
   6. A no-walkthrough usability test (synthetic or printed receipts only).
   7. One security review.

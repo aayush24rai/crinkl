@@ -1,11 +1,11 @@
 // Manual crop is optional; when used, only the cropped part is uploaded.
 import { expect, test } from '@playwright/test';
-import { CLIENT, jpegSize, mockSupabase, signIn, syntheticReceiptJpeg } from './support';
+import { CLIENT, jpegSize, mockSupabase, OCR_WORKER, signIn, syntheticReceiptJpeg } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/tesseract/**', (route) => route.abort());
+  await page.route(OCR_WORKER, (route) => route.abort());
 });
 
 test('dragging a corner crops the uploaded image', async ({ page, context }, testInfo) => {

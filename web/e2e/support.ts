@@ -8,6 +8,10 @@ import { join } from 'node:path';
 
 export const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? '';
 export const APP_ORIGIN = 'http://localhost:4173';
+// The built OCR worker script. Specs that don't test OCR abort it, so no model or
+// runtime file is fetched. Aborting /models/ alone isn't enough: in WebKit a worker's
+// requests skip page.route.
+export const OCR_WORKER = '**/assets/ppocr.worker-*.js';
 
 const USER_ID = '00000000-0000-4000-8000-000000000001';
 const FIRM_ID = '00000000-0000-4000-8000-0000000000f1';

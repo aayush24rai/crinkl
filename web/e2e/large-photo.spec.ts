@@ -1,7 +1,7 @@
 // iPhone-size photos and rotated photos. The images are generated here; no image
 // file is committed. The decode size math is unit-tested (src/photo/photo.test.ts).
 import { expect, test, type Page } from '@playwright/test';
-import { CLIENT, EXIF_HEADER, jpegSize, mockSupabase, signIn, syntheticReceiptJpeg, withOrientation } from './support';
+import { CLIENT, EXIF_HEADER, jpegSize, mockSupabase, OCR_WORKER, signIn, syntheticReceiptJpeg, withOrientation } from './support';
 
 type Size = { width: number; height: number };
 
@@ -42,7 +42,7 @@ async function upload(page: Page, buffer: Buffer) {
 for (const mode of MODES) {
   test.describe(`createImageBitmap: ${mode}`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.route('**/tesseract/**', (route) => route.abort());
+      await page.route(OCR_WORKER, (route) => route.abort());
       await wrapCreateImageBitmap(page, mode);
     });
 
@@ -54,9 +54,9 @@ for (const mode of MODES) {
       const photo = await syntheticReceiptJpeg(page, 8064, 6048);
       expect(jpegSize(photo)).toEqual({ width: 8064, height: 6048 });
 
-      // The OCR worker is loaded only after the OCR copy is built (crop, threshold,
-      // PNG encode), so its request shows that the copy was made at full size.
-      const ocrStarted = page.waitForRequest(/\/tesseract\//, { timeout: 60_000 });
+      // The OCR worker is started only after the OCR copy is built, so its request
+      // shows that the copy was made at full size.
+      const ocrStarted = page.waitForRequest(/\/ppocr\.worker-/, { timeout: 60_000 });
       await upload(page, photo);
       await ocrStarted;
       await page.screenshot({ path: testInfo.outputPath('large-photo.png') });
