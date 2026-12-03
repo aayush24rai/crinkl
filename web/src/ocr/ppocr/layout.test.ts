@@ -36,6 +36,10 @@ describe('toLines', () => {
     const [line] = toLines([box(20, 100, 200, 30, 'SAMPLE STORE', 0.934)]);
     expect(line!.words).toEqual([{ text: 'SAMPLE', confidence: 93 }, { text: 'STORE', confidence: 93 }]);
   });
+  test("each line keeps its tallest box's height", () => {
+    const lines = toLines([box(20, 100, 300, 48, 'SAMPLE STORE'), box(400, 110, 60, 30, '#1'), box(20, 200, 200, 24, 'TOTAL')]);
+    expect(lines.map((l) => l.height)).toEqual([48, 24]);
+  });
   test('empty boxes are skipped; no boxes give no lines', () => {
     expect(toLines([box(0, 0, 10, 10, ' ')])).toEqual([]);
     expect(toLines([])).toEqual([]);

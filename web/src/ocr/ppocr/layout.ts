@@ -26,7 +26,8 @@ export function sortedBoxes<T extends { points: Point[] }>(boxes: T[]): T[] {
 // Boxes into lines. The page's tilt is the median angle of the boxes' top edges;
 // centres are turned upright by it. A box joins a row when its vertical span overlaps
 // the row's by at least half the smaller height; rows read left to right. Every word
-// of a box gets the box's score as its confidence, 0–100.
+// of a box gets the box's score as its confidence, 0–100. Each line keeps its
+// tallest box's height.
 export function toLines(boxes: ReadBox[]): OcrLine[] {
   const items = boxes.filter((b) => b.text.trim());
   if (!items.length) return [];
@@ -56,6 +57,7 @@ export function toLines(boxes: ReadBox[]): OcrLine[] {
   }
   rows.sort((a, b) => a.y - b.y);
   return rows.map((r) => ({
+    height: Math.max(...r.members.map((m) => m.h)),
     words: r.members
       .sort((a, b) => a.x - b.x)
       .flatMap(({ box }) =>
