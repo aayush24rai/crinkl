@@ -119,7 +119,12 @@ async function handleSupabase(route: Route, req: Request, state: MockState) {
   if (path === '/rest/v1/receipts') {
     const id = eqFilter(url, 'id');
     const matching = () => state.receipts.filter((r) => !id || r.id === id);
-    if (method === 'GET') return reply(matching());
+    if (method === 'GET') {
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      const limit = Number(url.searchParams.get('limit') ?? Infinity);
+      const rows = matching().filter((r) => (eqFilter(url, 'status') ?? r.status) === r.status);
+      return reply(rows.slice(offset, offset + limit));
+    }
     if (method === 'POST') {
       const body = req.postDataJSON() as Row | Row[];
       for (const row of Array.isArray(body) ? body : [body]) {

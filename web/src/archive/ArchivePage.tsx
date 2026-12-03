@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useSupabase } from '../lib/supabase';
+import { useSupabase, type Supabase } from '../lib/supabase';
 import type { CardBrand, Client, PaymentMethod, Receipt, ReceiptStatus } from '../lib/types';
 import { signedUrls } from '../receipts/api';
 import { formatCents } from '../receipts/money';
@@ -13,8 +13,13 @@ import {
   paymentSummary,
 } from '../receipts/payment';
 import { ErrorMessage, Page } from '../ui';
+import { receiptsCsv } from './csv';
 
 const PAGE_SIZE = 50;
+// PostgREST caps every response at max_rows (1000 in supabase/config.toml). The
+// export pages at that size and stops only at an empty page, so a lower hosted
+// cap can't silently cut the file short.
+export const EXPORT_PAGE_SIZE = 1000;
 
 // Escapes LIKE wildcards so a typed % or _ matches literally. PostgREST also
 // reads * as a wildcard, so it is dropped.
@@ -51,10 +56,24 @@ function readFilters(params: URLSearchParams): Filters {
   };
 }
 
+// One place turns filters into a query, so the list and the export match.
+function filteredReceipts(supabase: Supabase, f: Filters) {
+  let q = supabase.from('receipts').select('*');
+  if (f.client) q = q.eq('client_id', f.client);
+  if (f.vendor.trim()) q = q.ilike('vendor', likePattern(f.vendor.trim()));
+  if (f.from) q = q.gte('receipt_date', f.from);
+  if (f.to) q = q.lte('receipt_date', f.to);
+  if (f.status) q = q.eq('status', f.status);
+  if (f.method) q = q.eq('payment_method', f.method);
+  if (f.brand) q = q.eq('card_brand', f.brand);
+  if (f.last4) q = q.eq('card_last4', f.last4);
+  return q;
+}
+
 export function ArchivePage() {
   const supabase = useSupabase();
   const [params, setParams] = useSearchParams();
-  const [clients, setClients] = useState<Pick<Client, 'id' | 'name'>[]>([]);
+  const [clients, setClients] = useState<Pick<Client, 'id' | 'name'>[] | null>(null);
   const [clientsError, setClientsError] = useState<string | null>(null);
   const key = params.toString();
 
@@ -75,12 +94,15 @@ export function ArchivePage() {
     setParams(query);
   }
 
+  const filters = readFilters(params);
+  const clientName = new Map((clients ?? []).map((c) => [c.id, c.name]));
   // Keyed by the filters, so a new search (or Back) starts from a fresh first page.
   return (
     <Page title="Receipts">
-      <FilterForm key={`filters?${key}`} initial={readFilters(params)} clients={clients} onApply={apply} />
+      <FilterForm key={`filters?${key}`} initial={filters} clients={clients ?? []} onApply={apply} />
       <ErrorMessage message={clientsError} />
-      <ReceiptList key={`list?${key}`} query={key} clientName={new Map(clients.map((c) => [c.id, c.name]))} />
+      <ExportButton key={`export?${key}`} filters={filters} clientName={clients && clientName} />
+      <ReceiptList key={`list?${key}`} query={key} clientName={clientName} />
     </Page>
   );
 }
@@ -97,17 +119,8 @@ function ReceiptList({ query, clientName }: { query: string; clientName: Map<str
     let cancelled = false;
     const f = readFilters(new URLSearchParams(query));
     void (async () => {
-      let q = supabase.from('receipts').select('*');
-      if (f.client) q = q.eq('client_id', f.client);
-      if (f.vendor.trim()) q = q.ilike('vendor', likePattern(f.vendor.trim()));
-      if (f.from) q = q.gte('receipt_date', f.from);
-      if (f.to) q = q.lte('receipt_date', f.to);
-      if (f.status) q = q.eq('status', f.status);
-      if (f.method) q = q.eq('payment_method', f.method);
-      if (f.brand) q = q.eq('card_brand', f.brand);
-      if (f.last4) q = q.eq('card_last4', f.last4);
       const start = page * PAGE_SIZE;
-      const { data, error } = await q
+      const { data, error } = await filteredReceipts(supabase, f)
         .order('receipt_date', { ascending: false, nullsFirst: true })
         .order('created_at', { ascending: false })
         .order('id')
@@ -162,6 +175,81 @@ function ReceiptList({ query, clientName }: { query: string; clientName: Map<str
         </button>
       )}
     </>
+  );
+}
+
+// Today's local date as YYYY-MM-DD, for the file name.
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// The file is built and saved in the browser; nothing is uploaded.
+function saveFile(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  // Some browsers cancel a download whose URL is revoked too soon.
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+// Exports the confirmed receipts matching the applied filters. Disabled until
+// client names have loaded, so the client column is never silently empty.
+function ExportButton({ filters, clientName }: { filters: Filters; clientName: Map<string, string> | null }) {
+  const supabase = useSupabase();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const draftsOnly = filters.status === 'draft';
+  // New filters or leaving the page unmounts this; a download in progress then saves nothing.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  async function download() {
+    if (!clientName) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const rows: Receipt[] = [];
+      for (let start = 0; ; start += EXPORT_PAGE_SIZE) {
+        const { data, error } = await filteredReceipts(supabase, { ...filters, status: 'confirmed' })
+          .order('receipt_date', { ascending: true, nullsFirst: false })
+          .order('created_at', { ascending: true })
+          .order('id')
+          .range(start, start + EXPORT_PAGE_SIZE - 1);
+        if (!mounted.current) return;
+        if (error) return setError(`Could not download receipts: ${error.message}`);
+        if (data.length === 0) break;
+        rows.push(...data);
+      }
+      saveFile(`receipts-${today()}.csv`, receiptsCsv(rows, clientName));
+    } catch {
+      setError('Could not download receipts. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <button type="button" disabled={busy || draftsOnly || !clientName} onClick={() => void download()}>
+        {busy ? 'Preparing…' : 'Download CSV'}
+      </button>
+      <p className="hint">
+        {draftsOnly
+          ? 'Only confirmed receipts are downloaded. Set Status to All or Confirmed.'
+          : 'Downloads the confirmed receipts that match this search.'}
+      </p>
+      <ErrorMessage message={error} />
+    </div>
   );
 }
 
