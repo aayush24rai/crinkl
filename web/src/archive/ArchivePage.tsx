@@ -14,6 +14,7 @@ import {
 } from '../receipts/payment';
 import { ErrorMessage, Page } from '../ui';
 import { receiptsCsv } from './csv';
+import { YearlyArchive } from './YearlyArchive';
 
 const PAGE_SIZE = 50;
 // PostgREST caps every response at max_rows (1000 in supabase/config.toml). The
@@ -103,6 +104,7 @@ export function ArchivePage() {
       <ErrorMessage message={clientsError} />
       <ExportButton key={`export?${key}`} filters={filters} clientName={clients && clientName} />
       <ReceiptList key={`list?${key}`} query={key} clientName={clientName} />
+      <YearlyArchive clients={clients} />
     </Page>
   );
 }

@@ -85,6 +85,33 @@ function eqFilter(url: URL, column: string): string | null {
   return v?.startsWith('eq.') ? v.slice(3) : null;
 }
 
+// The comparison filters the app sends (eq, gt, gte, lt, lte, is.null) on any
+// column. Other operators (ilike) are not applied. Numbers compare as text.
+function matchesFilters(row: Row, url: URL): boolean {
+  for (const [column, filter] of url.searchParams) {
+    if (['select', 'order', 'limit', 'offset'].includes(column)) continue;
+    const dot = filter.indexOf('.');
+    const op = filter.slice(0, dot);
+    const value = filter.slice(dot + 1);
+    const cell = row[column] as string | number | null | undefined;
+    if (op === 'is') {
+      if (value === 'null' && cell !== null && cell !== undefined) return false;
+      continue;
+    }
+    if (!['eq', 'gt', 'gte', 'lt', 'lte'].includes(op)) continue;
+    if (cell === null || cell === undefined) return false;
+    const a = String(cell);
+    if (op === 'eq' && a !== value) return false;
+    // Timestamps compare as instants ('…00.000Z' equals '…00Z'), the rest as text.
+    const order = a.includes('T') && value.includes('T') ? Date.parse(a) - Date.parse(value) : a < value ? -1 : a > value ? 1 : 0;
+    if (op === 'gt' && !(order > 0)) return false;
+    if (op === 'gte' && !(order >= 0)) return false;
+    if (op === 'lt' && !(order < 0)) return false;
+    if (op === 'lte' && !(order <= 0)) return false;
+  }
+  return true;
+}
+
 async function handleSupabase(route: Route, req: Request, state: MockState) {
   const url = new URL(req.url());
   const path = url.pathname;
@@ -126,7 +153,8 @@ async function handleSupabase(route: Route, req: Request, state: MockState) {
     if (method === 'GET') {
       const offset = Number(url.searchParams.get('offset') ?? 0);
       const limit = Number(url.searchParams.get('limit') ?? Infinity);
-      const rows = matching().filter((r) => (eqFilter(url, 'status') ?? r.status) === r.status);
+      const rows = matching().filter((r) => matchesFilters(r, url));
+      if (url.searchParams.get('order')?.startsWith('id.')) rows.sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1));
       return reply(rows.slice(offset, offset + limit));
     }
     if (method === 'POST') {

@@ -18,7 +18,7 @@ export function csvCell(value: string): string {
 }
 
 // Integer cents to "12.50": no currency sign or thousands separator.
-function plainAmount(cents: number | null): string {
+export function plainAmount(cents: number | null): string {
   if (cents === null) return '';
   return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;
 }

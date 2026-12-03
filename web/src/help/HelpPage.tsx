@@ -41,6 +41,11 @@ function HelpContent() {
           apostrophe in front, so it is read as text. The file is not encrypted: keep it somewhere safe and delete it
           when you're done.
         </p>
+        <p>
+          Download yearly archive, at the bottom of Receipts, saves one ZIP file per client and year: the confirmed
+          receipt photos, an index, a README describing the system, and checksums to check the files. A receipt with no
+          date goes in the year it was uploaded. It needs Chrome or Edge on a computer.
+        </p>
       </section>
       <section className="help-section">
         <h2>What Crinkl stores</h2>
