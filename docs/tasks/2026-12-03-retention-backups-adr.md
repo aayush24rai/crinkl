@@ -1,7 +1,7 @@
 # Task: ADR 0018 (record retention, backups and the yearly archive), its doc updates, and the licenses script entry
 
 **Date:** 2026-12-03
-**Status:** approved (owner, 2026-12-03)
+**Status:** done (PR #37; approved by the owner 2026-12-03)
 **Risk:** medium (no code; this decides how client data is backed up, where copies live and who holds which key, but only in docs, and it's easy to revert)
 
 ## Goal
@@ -75,7 +75,7 @@ ADR 0018 header: `Departs from (pilot only): 0015 (backups), 0007 (audit pack fo
 - [x] Public-repo hygiene: no firm name, client name, email, project ref or key in the diff (`git diff main | grep -iE 'supabase\.co|sb_|@|service_role='` shows nothing new beyond role names in prose). `uv run pre-commit run --all-files` passes. Evidence: the grep over added lines matches only this spec's own grep command; `uv run pre-commit run --all-files` passed (ruff, gitleaks; the data-file block had no files).
 - [x] Owner-only paths: the diff changes owner-only files only under `docs/decisions/`, `web/package.json` (and no lockfile change). `git diff --name-only main` lists only: the four ADR-folder files, `docs/STATUS.md`, `docs/manual-config.md`, this spec, `web/package.json`, plus the files the Open questions approve. Evidence: `git diff --cached --name-only origin/main` lists the four ADR-folder files, STATUS, manual-config, brief, roadmap, the 2026-12-03 journal, this spec and `web/package.json`. Brief, roadmap and journal were approved in Open question 2.
 - [x] The `reviewer` subagent runs once, after all edits, against this spec. Its findings are fixed or reported to the owner. The PR description has what, why, how tested, and "no eval delta (docs only)". Evidence: one run, which found 4 should-fix items and 4 nits, all fixed: the 0015 Keys and audit-pack departure in the header and note; Rev. Proc. wording softened; the template promise dropped; a runbook deletion-lag follow-up; the keep-alive and watch credentials named; the 6-week wording; the brief's 7 days; the roadmap ticks. The PR description covers the rest.
-- [ ] CI on the PR: `lane-scope` and `web` pass (tick only after the run passes).
+- [x] CI on the PR: `lane-scope` and `web` pass (tick only after the run passes). Evidence: #37 run 47052162908, where `lane-scope`, `web`, `checks`, `gitleaks`, `data-files` and CodeQL all passed.
 
 ## Open questions
 
