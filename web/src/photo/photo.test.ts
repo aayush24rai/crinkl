@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { isCleanJpeg, isHeif, isJpeg, stripMetadata } from './jpeg';
 import type { CropBox } from './math';
 import {
+  addMargin,
   cropToRect,
   decodeSize,
   fitSize,
@@ -13,7 +14,10 @@ import {
   MIN_CROP,
   MIN_STORED_SIDE,
   moveCorner,
+  OCR_MARGIN,
+  photoAreas,
   RECEIPT_SIDE,
+  STORED_MARGIN,
   storedLongSide,
 } from './math';
 
@@ -249,6 +253,34 @@ describe('stored photo size', () => {
   test('the long side comes out at exactly 1600, not 1599 from float error', () => {
     for (const w of [2156, 2178, 2239]) expect(decodeSize(w, 1000, FULL_CROP, MIN_STORED_SIDE).width).toBe(1600);
   });
+  test('a cropped part is never 1 px short of the size asked for from rounding its edges', () => {
+    // The e2e floor case (a detected receipt plus its 4% margin), then a sweep.
+    const kept = { left: 0.08, top: 0.02, right: 0.92, bottom: 0.98 };
+    const floorSize = decodeSize(3024, 4032, kept, 1600);
+    expect(cropToRect(kept, floorSize.width, floorSize.height).height).toBe(1600);
+    let checked = 0;
+    for (const [w, h] of [[3024, 4032], [4032, 3024], [6048, 8064], [4000, 5333]] as const) {
+      for (let i = 0; i < 40; i++) {
+        const left = (i * 0.0137) % 0.3;
+        const top = (i * 0.0191) % 0.2;
+        const crop = { left, top, right: 1 - ((i * 0.0113) % 0.3), bottom: 1 - ((i * 0.0071) % 0.2) };
+        for (const side of [1600, 2345.6, 4000]) {
+          const size = decodeSize(w, h, crop, side);
+          const rect = cropToRect(crop, size.width, size.height);
+          const native = cropToRect(crop, w, h);
+          // Only when side, not the photo or MAX_PIXELS, sets the size.
+          if (side >= Math.max(native.width, native.height) || size.width * size.height > MAX_PIXELS * 0.99) continue;
+          // Never short. Rounding the edges can still give 1 px over, as before.
+          expect(Math.max(rect.width, rect.height)).toBeGreaterThanOrEqual(Math.floor(side));
+          expect(Math.max(rect.width, rect.height)).toBeLessThanOrEqual(Math.floor(side) + 1);
+          expect(size.width * size.height).toBeLessThanOrEqual(MAX_PIXELS);
+          expect(size.width).toBeLessThanOrEqual(w);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
   test('a small photo is never enlarged', () => {
     expect(stored(900, 1200, FULL_CROP, null)).toEqual({ width: 900, height: 1200 });
     expect(stored(900, 1200, FULL_CROP, { left: 0.45, top: 0, right: 0.55, bottom: 1 })).toEqual({ width: 900, height: 1200 });
@@ -279,5 +311,53 @@ describe('isHeif', () => {
     expect(isHeif(new Uint8Array([...SOI, ...APP0_JFIF]))).toBe(false);
     expect(isHeif(new TextEncoder().encode('not an image the browser can decode'))).toBe(false);
     expect(isHeif(new Uint8Array([]))).toBe(false);
+  });
+});
+
+describe('addMargin', () => {
+  test('grows the box by the margin on each side', () => {
+    const box = addMargin({ left: 0.3, top: 0.2, right: 0.6, bottom: 0.9 }, 0.04);
+    expect(box.left).toBeCloseTo(0.26, 9);
+    expect(box.top).toBeCloseTo(0.16, 9);
+    expect(box.right).toBeCloseTo(0.64, 9);
+    expect(box.bottom).toBeCloseTo(0.94, 9);
+  });
+  test('stays inside the photo at its edges', () => {
+    expect(addMargin({ left: 0.01, top: 0, right: 0.98, bottom: 1 }, 0.04)).toEqual(FULL_CROP);
+  });
+});
+
+describe('photoAreas', () => {
+  const PAPER = { left: 0.35, top: 0.05, right: 0.65, bottom: 0.95 };
+  test('a detected receipt: stored with the wider margin, judged on the paper alone, read with the tight margin', () => {
+    const areas = photoAreas(null, PAPER);
+    expect(areas.crop).toEqual(addMargin(PAPER, STORED_MARGIN));
+    expect(areas.region).toEqual(PAPER);
+    expect(areas.ocr).toEqual(addMargin(PAPER, OCR_MARGIN));
+    expect(STORED_MARGIN).toBeGreaterThan(OCR_MARGIN);
+  });
+  test('a manual crop wins for all three', () => {
+    const manual = { left: 0.1, top: 0.1, right: 0.5, bottom: 0.9 };
+    expect(photoAreas(manual, PAPER)).toEqual({ crop: manual, region: manual, ocr: manual });
+  });
+  test('nothing found: the whole photo is stored and read, with no region', () => {
+    expect(photoAreas(null, null)).toEqual({ crop: FULL_CROP, region: null, ocr: FULL_CROP });
+  });
+  test('"Use whole photo" stores the whole photo, and its size cannot be judged: the cap', () => {
+    const areas = photoAreas(FULL_CROP, PAPER);
+    expect(areas.crop).toEqual(FULL_CROP);
+    expect(areas.ocr).toEqual(FULL_CROP);
+    expect(storedLongSide(6048, 8064, areas.crop, areas.region)).toBe(MAX_STORED_SIDE);
+  });
+  test('a detected receipt gets RECEIPT_SIDE px across the paper itself, not across the margin', () => {
+    const { crop, region } = photoAreas(null, PAPER);
+    const size = stored(6048, 8064, crop, region);
+    const paper = cropToRect(PAPER, size.width, size.height);
+    expect(paper.width).toBeGreaterThanOrEqual(RECEIPT_SIDE - 1);
+    expect(paper.width).toBeLessThanOrEqual(RECEIPT_SIDE + 1);
+    // The stored part (the crop of the decoded photo) is above the floor and below the cap.
+    const kept = cropToRect(crop, size.width, size.height);
+    expect(Math.max(kept.width, kept.height)).toBeGreaterThan(MIN_STORED_SIDE);
+    expect(Math.max(kept.width, kept.height)).toBeLessThan(MAX_STORED_SIDE);
   });
 });

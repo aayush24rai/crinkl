@@ -31,14 +31,14 @@ function receiptOn(background: (x: number, y: number) => number, r: Rect, paper 
   });
 }
 
-// The box detectReceipt should give for a receipt at `r`: its edges plus 2%.
+// The box detectReceipt should give for a receipt at `r`: its own edges, no margin.
 function expectBox(box: ReturnType<typeof detectReceipt>, r: Rect) {
   expect(box).not.toBeNull();
   const want = {
-    left: Math.max(0, r.x / W - 0.02),
-    top: Math.max(0, r.y / H - 0.02),
-    right: Math.min(1, (r.x + r.w) / W + 0.02),
-    bottom: Math.min(1, (r.y + r.h) / H + 0.02),
+    left: r.x / W,
+    top: r.y / H,
+    right: (r.x + r.w) / W,
+    bottom: (r.y + r.h) / H,
   };
   // Within about 3 px: a background pixel touching the edge can join the receipt,
   // and the cleanup step can trim a sharp corner. Spreading into the background
@@ -120,7 +120,7 @@ describe('detectReceipt finds the receipt', () => {
     expectBox(detectReceipt(data, W, H), RECEIPT);
   });
 
-  test('the margin stays inside the photo at its edges', () => {
+  test("a receipt touching the photo's edges gives a box at those edges", () => {
     const edge: Rect = { x: 0, y: 0, w: 120, h: 200 };
     const box = detectReceipt(receiptOn(() => 40, edge), W, H);
     expect(box).toMatchObject({ left: 0, top: 0 });

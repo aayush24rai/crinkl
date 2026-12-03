@@ -11,7 +11,10 @@ function HelpContent() {
         <h2>Taking good photos</h2>
         <ul>
           <li>Fill the photo with just the receipt, on a plain surface, with all four edges showing.</li>
-          <li>Keep cards and other papers out of the photo. The whole photo is kept, sharp enough to read.</li>
+          <li>
+            Keep cards and other papers out of the photo. Where the app finds the receipt, it keeps only the outlined part
+            around it; if it can't, the whole photo is kept. Either way it is sharp enough to read.
+          </li>
           <li>iPhone (HEIC) photos work in Chrome, Edge and Safari. You don't need to convert them first.</li>
           <li>
             In a browser that can't open iPhone (HEIC) photos, like Firefox, set the iPhone to Most Compatible: open the

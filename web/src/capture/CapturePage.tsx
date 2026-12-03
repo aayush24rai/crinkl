@@ -6,7 +6,7 @@ import type { OcrResult } from '../ocr/parse';
 import { readReceipt, stopOcr } from '../ocr/worker';
 import { findReceipt } from '../photo/autoCrop';
 import { stopHeic, toDecodable } from '../photo/heic';
-import { FULL_CROP, isFullCrop, type CropBox } from '../photo/math';
+import { isFullCrop, photoAreas, type CropBox } from '../photo/math';
 import { processPhoto } from '../photo/process';
 import { captureReceipt, type CaptureStep } from '../receipts/api';
 import { ErrorMessage, Page } from '../ui';
@@ -20,10 +20,10 @@ type Item = {
   previewUrl: string;
   // Set only when staff crop by hand; it applies to the stored photo and to OCR.
   crop: CropBox | null;
-  // The receipt found in the photo, if any. OCR reads only this part, and the stored
-  // photo's size is judged on it, but the stored photo stays whole. A manual crop
-  // replaces it.
-  readArea: CropBox | null;
+  // The paper found in the photo (no margin), if any. Unless staff crop by hand, the
+  // stored photo is this plus a margin, sized on the paper, and OCR reads it with a
+  // smaller margin (photoAreas).
+  paper: CropBox | null;
   status: Status;
   message?: string;
   receiptId?: string;
@@ -60,9 +60,9 @@ const defaultServices: CaptureServices = {
 // stuck photo can't hold up the batch.
 export const DETECT_TIMEOUT_MS = 10_000;
 
-// The reading area for one photo, or null (whole photo) if the check fails, throws
-// or takes too long.
-async function readAreaOf(detect: CaptureServices['detect'], file: Blob): Promise<CropBox | null> {
+// The paper in one photo, or null (whole photo) if the check fails, throws or takes
+// too long.
+async function paperOf(detect: CaptureServices['detect'], file: Blob): Promise<CropBox | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), DETECT_TIMEOUT_MS)));
   try {
@@ -72,6 +72,13 @@ async function readAreaOf(detect: CaptureServices['detect'], file: Blob): Promis
   } finally {
     clearTimeout(timer);
   }
+}
+
+// What the card says will be stored. A manual crop of part of the photo already
+// shows "(cropped)".
+function keptText(item: Item): string | null {
+  if (item.crop) return isFullCrop(item.crop) ? 'The whole photo is kept.' : null;
+  return item.paper ? 'Only the outlined part is kept.' : 'Receipt not found: the whole photo is kept.';
 }
 
 export function CapturePage({ services = defaultServices }: { services?: CaptureServices }) {
@@ -122,7 +129,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
     const added = files.map((file): Item => {
       const previewUrl = URL.createObjectURL(file);
       urls.current.add(previewUrl);
-      return { key: crypto.randomUUID(), file, previewUrl, crop: null, readArea: null, status: 'finding' };
+      return { key: crypto.randomUUID(), file, previewUrl, crop: null, paper: null, status: 'finding' };
     });
     setItems((all) => [...all, ...added]);
     for (const item of added) {
@@ -130,8 +137,8 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
         if (!mounted.current) return;
         const file = await decodable(item);
         if (!file || !mounted.current) return;
-        const readArea = await readAreaOf(services.detect, file);
-        if (mounted.current) update(item.key, { readArea, status: 'waiting' });
+        const paper = await paperOf(services.detect, file);
+        if (mounted.current) update(item.key, { paper, status: 'waiting' });
       });
     }
   }
@@ -166,12 +173,13 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
     if (item.undecoded) update(item.key, { status: 'processing', message: undefined });
     const file = item.undecoded ? await decodable(item) : item.file;
     if (!file) return;
+    const areas = photoAreas(item.crop, item.paper);
     try {
       const result = await captureReceipt(
         {
           supabase,
-          prepare: () => services.process(file, item.crop ?? FULL_CROP, item.crop ?? item.readArea),
-          ocr: () => services.ocr(file, item.crop ?? item.readArea ?? FULL_CROP),
+          prepare: () => services.process(file, areas.crop, areas.region),
+          ocr: () => services.ocr(file, areas.ocr),
           onStep: (step) => update(item.key, { status: step, message: undefined }),
         },
         firmId,
@@ -206,7 +214,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
       <Page title="Crop photo">
         <CropView
           src={croppingItem.previewUrl}
-          initial={croppingItem.crop ?? FULL_CROP}
+          initial={photoAreas(croppingItem.crop, croppingItem.paper).crop}
           onCancel={() => setCropping(null)}
           onDone={(crop) => {
             update(croppingItem.key, { crop });
@@ -233,8 +241,8 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
           </label>
           {items.length > 0 && (
             <p className="hint">
-              Photos are cleaned up on this phone before upload. Where the app finds the receipt, it reads only the
-              outlined part. If the outline misses part of the receipt, crop the photo.
+              Photos are cleaned up on this phone before upload. Where the app finds the receipt, it keeps and reads
+              only the outlined part. If the outline cuts off any of the receipt, crop the photo.
             </p>
           )}
           <ul className="cards">
@@ -242,8 +250,13 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
               <li key={item.key} className={`card photo-card ${item.status}`}>
                 <div className="thumb">
                   <img src={item.previewUrl} alt="Receipt photo" loading="lazy" decoding="async" />
-                  {!item.crop && item.readArea && (
-                    <div className="read-area" style={cropBoxStyle(item.readArea)} aria-label="Reading area" role="img" />
+                  {!item.crop && item.paper && (
+                    <div
+                      className="read-area"
+                      style={cropBoxStyle(photoAreas(null, item.paper).crop)}
+                      aria-label="Kept area"
+                      role="img"
+                    />
                   )}
                 </div>
                 <div>
@@ -251,9 +264,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
                     {STATUS_TEXT[item.status]}
                     {item.crop && !isFullCrop(item.crop) && item.status === 'waiting' ? ' (cropped)' : ''}
                   </p>
-                  {!item.crop && item.readArea && item.status === 'waiting' && (
-                    <p className="hint">Reading only the outlined area.</p>
-                  )}
+                  {item.status === 'waiting' && keptText(item) && <p className="hint">{keptText(item)}</p>}
                   {item.message && (
                     <p className={item.status === 'failed' ? 'error' : 'hint'} role={item.status === 'failed' ? 'alert' : undefined}>
                       {item.message}

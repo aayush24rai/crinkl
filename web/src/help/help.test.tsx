@@ -43,6 +43,12 @@ describe('help page', () => {
     expect(screen.getByText(/Keep cards and other papers out of the photo/)).toBeTruthy();
   });
 
+  test('it says only the outlined part is kept, or the whole photo when the receipt is not found', async () => {
+    renderWith(fakeSupabase(), '/help');
+    await screen.findByRole('heading', { level: 1, name: 'Help' });
+    expect(screen.getByText(/it keeps only the outlined part[\s\S]*the whole photo is kept/)).toBeTruthy();
+  });
+
   test('the nav links to it', async () => {
     renderWith(fakeSupabase(), '/clients');
     await screen.findByRole('heading', { level: 1, name: 'Clients' });
