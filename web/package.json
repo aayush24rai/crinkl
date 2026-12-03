@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint .",
+    "licenses": "node scripts/licenses.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

@@ -21,9 +21,10 @@ A record that sets an earlier decision aside for a limited stage only (for examp
 | [0011](0011-matching-engine.md) | Matching engine: record linkage with global assignment | Accepted |
 | [0012](0012-extraction-data-policy.md) | Extraction: manual entry for handwriting, LLM evaluated on synthetic data only | Accepted |
 | [0014](0014-v0-1-card-and-cash.md) | v0.1 matches card and cash only; checks, invoices and refunds in v0.2 | Accepted |
-| [0015](0015-pilot-stack.md) | Pilot stack: Vite SPA on Cloudflare Pages, Supabase with MFA and RLS, browser photo processing and OCR | Accepted (OCR engine: see 0016) |
+| [0015](0015-pilot-stack.md) | Pilot stack: Vite SPA on Cloudflare Pages, Supabase with MFA and RLS, browser photo processing and OCR | Accepted (OCR engine: see 0016; backups: see 0018) |
 | [0016](0016-browser-ocr-paddleocr.md) | Browser OCR with PaddleOCR (PP-OCRv5 mobile on onnxruntime-web) | Accepted |
 | [0017](0017-browser-heic-decoder.md) | Browser HEIC decoding with libheif-js in a same-origin worker | Accepted |
+| [0018](0018-record-retention-backups-archive.md) | Record retention, backups to R2 by Worker cron, and a firm-owned yearly archive | Accepted |
 
 ## Template
 

@@ -71,6 +71,6 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 ## Cloudflare Pages (pilot, ADR 0015)
 
 - **Project:** `crinkl`, free plan. Build root `web/`.
-- **Production URL:** `crinkl.pages.dev`. Production deploys from `main` on every merge _(verify)_.
+- **Production URL:** `crinkl.pages.dev`. Production deploys from `main` on every merge (confirmed by the owner, 2026-12-03).
 - **Preview builds:** disabled by the owner on 2026-12-02, so branches and PRs get no preview deployment.
 - **Environment:** the only key is the Supabase publishable (anon) key. Never the service-role key or the database password.

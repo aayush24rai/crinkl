@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-03 (owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook). Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -25,6 +25,9 @@ This is the single place to answer "where are we, and what's next?" Details live
   - CSV export (#31, [spec](tasks/2026-12-03-web-csv-export.md)): Download CSV of the confirmed receipts matching the archive filters, with formula-injection guards.
   - Vendor pick (#32, [spec](tasks/2026-12-02-web-vendor-pick.md)): the vendor comes from line size and position; order, ID and address lines are skipped; a store website on the receipt wins.
   - HEIC in Chrome and Edge (#33, [spec](tasks/2026-12-03-web-heic-chromium.md), [ADR 0017](decisions/0017-browser-heic-decoder.md)): a HEIC the browser can't decode is converted by libheif-js 1.23.5 in a same-origin worker, to an in-memory PNG. The upload is still the clean JPEG from `processPhoto`.
+  - Legibility (#35, [spec](tasks/2026-12-03-web-legibility.md)): the stored photo is sized for about 8 px per mm on the receipt, and Confirm needs a ticked "The photo shows the whole receipt and every number is readable" check.
+  - Licenses page (#36, [spec](tasks/2026-12-03-web-licenses.md)): `/licenses`, open without signing in, lists the third-party components shipped to the browser with their license texts. Help links to it and has the "Most Compatible" tip back.
+- **Retention and backups decided** ([ADR 0018](decisions/0018-record-retention-backups-archive.md), [spec](tasks/2026-12-03-retention-backups-adr.md)): stay on the free plan; a daily keep-alive and a weekly encrypted backup to R2 as Cloudflare Worker cron jobs; a storage watch at 70% of each free-plan limit; a firm-owned yearly archive per client; stored photos cropped to the detected receipt; the firm writes its retention policy. Nothing built yet.
 - **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date). The payment-fields migration (#16) was applied by hand on 2026-12-01, and the text-limits (#25) and blank-vendor (#28) migrations on 2026-12-02, after #26's web build was live. The project is in us-east-2 (Ohio), with an ICU `en_US.UTF-8` database locale. Routine ops are in the [runbook](runbook.md).
 - **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout (#17). Since 2026-12-02, `web` is a required check on `main`, and Cloudflare preview builds are off ([manual-config.md](manual-config.md)).
 - **Current goal:** a managed-services **pilot** for the firm by Tue 2026-12-01, decided 2026-11-29 ([journal](journal/2026-11-29.md)). The stack is [ADR 0015](decisions/0015-pilot-stack.md) (#8). The data and RLS contract is [docs/tasks/2026-11-29-pilot-contracts.md](tasks/2026-11-29-pilot-contracts.md) (#9).
@@ -42,11 +45,15 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - [x] Edit conflict on receipts (#27)
 - [x] Help page (#24)
 - [x] CSV export (#31)
-- [ ] Backups (the mechanism needs an ADR; until then the firm keeps the paper receipts)
-- [ ] Keep-alive, so the free-plan project doesn't pause after 1 week inactive
-- [ ] Ops runbook ([runbook.md](runbook.md), owner docs batch; tick after merge)
-- [ ] Storage watch against the free-plan limits
-- [ ] Licenses page, plus the "Most Compatible" tip on the help page
+- [x] Ops runbook ([runbook.md](runbook.md); #34, merged 2026-12-03)
+- [x] Licenses page, plus the "Most Compatible" tip on the help page (#36, merged 2026-12-03)
+- [ ] Weekly encrypted backup of files and data to R2, as a Cloudflare Worker cron job ([ADR 0018](decisions/0018-record-retention-backups-archive.md); until then the firm keeps the paper receipts)
+- [ ] Restore drill from an R2 backup, using the offline private key (ADR 0018)
+- [ ] Daily keep-alive as a Cloudflare Worker cron job, so the free-plan project doesn't pause after 7 days of low activity (ADR 0018)
+- [ ] Storage watch: warn at 700 MB of files and 350 MB of database (ADR 0018)
+- [ ] Yearly archive per client, built in the browser: photos, `index.csv`, `SHA256SUMS`, `README` (ADR 0018)
+- [ ] Stored photos cropped to the detected receipt plus a margin, keeping #35's sizing (ADR 0018)
+- [ ] The firm's written retention policy: 10 years by default, longer for property records, the business reason, when a client leaves (ADR 0018; the firm writes it)
 - [ ] No-walkthrough usability test (synthetic or printed receipts only)
 - [ ] Onboard the firm with witnessed TOTP enrollment ([runbook](runbook.md#adding-staff))
 
@@ -83,6 +90,9 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 | crinkl #31 | Download CSV of confirmed archive receipts |
 | crinkl #32 | OCR: vendor from line size and position, skip ID and detail lines |
 | crinkl #33 | HEIC in Chrome and Edge with libheif-js in a same-origin worker (ADR 0017) |
+| crinkl #34 | Owner docs: #17 to #33 batch, Release 1 and 2, ops runbook |
+| crinkl #35 | Stored photos sized for legibility, photo check before confirming |
+| crinkl #36 | Public Licenses page and the "Most Compatible" tip |
 | agent-setup #1 | Commit and PR attribution off; incremental reviewers |
 
 ## Next steps, in order
@@ -104,8 +114,8 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
    - ✅ #16 and #15 merged; the migration applied to `crinkl-pilot` on 2026-12-01.
    - ✅ The two prefill rules added to the contract on 2026-12-01 were built in #18 (Amex with `DEBIT` leaves the method null).
 10. ✅ **OCR and pilot hardening** (#18 to #33): see Where things stand.
-11. **Next, web lane:** the licenses page and the "Most Compatible" tip (one PR, see HEIC follow-ups).
-12. **Finish Release 1:** the open items in [Release 1 done](#release-1-done), ending with onboarding the firm ([runbook](runbook.md#adding-staff)).
+11. ✅ **Licenses page and the "Most Compatible" tip** (#36).
+12. **Finish Release 1:** build ADR 0018 (Workers for keep-alive, backup and storage watch; the yearly archive; cropped stored photos), then the open items in [Release 1 done](#release-1-done), ending with onboarding the firm ([runbook](runbook.md#adding-staff)).
 
 ## Pilot scope
 
@@ -147,13 +157,18 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
   - Per-person staff accounts through plus-addressing on the firm's one work email, never a shared account; up to 5 staff at once.
   - ~~Edit-conflict protection when two staff edit the same receipt~~: done for receipts in #27. Client rename has no `updated_at` and no rename screen; not needed for the pilot.
 - **HEIC follow-ups** (from #33, [ADR 0017](decisions/0017-browser-heic-decoder.md)):
-  - **Next, one web PR (owner decision 2026-12-03):** a licenses page that serves the third-party license texts and notices the app ships (libheif-js / libheif / libde265 LGPL-3.0, onnxruntime-web MIT, the PP-OCR models' Apache-2.0, and the rest of the bundle), plus a one-line "Most Compatible" tip back on the help page, for browsers without HEIC support such as Firefox.
+  - ✅ Done in #36: a licenses page that serves the third-party license texts and notices the app ships (libheif-js / libheif / libde265 LGPL-3.0, onnxruntime-web MIT, the PP-OCR models' Apache-2.0, and the rest of the bundle), plus a one-line "Most Compatible" tip back on the help page, for browsers without HEIC support such as Firefox.
   - Measure HEIC decode time and memory on real iPhone photos in Chrome and Edge. The 0.3 s measured in e2e was on a flat synthetic image.
   - HEVC patent exposure is noted in ADR 0017; review it before any commercial deployment.
   - Keep `libheif-js` current with libheif security releases (14-day rule).
 - **npm audit (web, dev tooling, before #33):** `cross-spawn` (critical, Windows batch-file injection) and `minimatch` (moderate, see typescript-eslint above). Check whether Dependabot's alert covers `cross-spawn` and bump it.
 - **#10 known gaps** (2026-11-29 journal): the confirm/delete race, and signed-URL expiry enforced only by the client. Text limits are done (#25), and the delete-marker test came with #16.
-- **Backups:** ADR 0015 and the brief said "no backups". Release 1 now includes them (owner, 2026-12-03; the brief is updated). Choose the mechanism in a new ADR, then add a note to ADR 0015.
+- **Backups:** the mechanism is decided in [ADR 0018](decisions/0018-record-retention-backups-archive.md) (2026-12-03); ADR 0015 and 0007 carry notes. Follow-ups:
+  - **Least-privilege backup credentials** (owner, 2026-12-03): replace the service-role key in the backup Worker with credentials that can read but never change anything: Supabase S3 access keys for the files and a read-only database role for the rows. Supabase documents S3 access keys as full access to all buckets, bypassing RLS, so first check for scoped read-only keys; otherwise use an S3 session token from a dedicated backup user's JWT with read-only storage policies (ADR 0018).
+  - **CLAUDE.md rule 8:** add a line naming the backup Worker's secret as the one stated exception, which is also an exception to ADR 0015's Keys rule (owner-only file).
+  - **Worker code path:** pick the folder for the Worker code and make it owner-only in `lanes.toml` and CODEOWNERS before the first Worker PR.
+  - **Privacy statement:** name R2 as where encrypted backups live, and say deleted data leaves backups within 6 weeks.
+  - **Runbook, Deletion requests:** once backups run, note that deleted data stays in R2 backups for up to 6 weeks.
 - **From #24 (Help):** `Verify`, `Waiting` and `ReceiptPage` still say "the owner", and `/verify` (where a user who lost their phone lands) has no Help link.
 - **From #25 and #28 (text checks):**
   - A name or vendor made only of zero-width spaces (U+200B) passes the checks. Only possible inside a firm; possibly reject invisible and format characters.

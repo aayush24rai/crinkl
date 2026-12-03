@@ -7,11 +7,13 @@ Each sub-phase has a "done when." Move on only when it's met. Decisions live in 
 Owner decision 2026-12-03. The phases below are the build plan; releases are what the firm gets.
 
 - **Release 1: the capture product.** Everything built for the pilot so far: sign-in with TOTP MFA, clients, capture from phones and computers (HEIC included), auto-crop, in-browser OCR prefill with "Check this" marks, payment fields, review, a searchable archive, CSV export, edit-conflict protection, text limits, and the Help page. To finish it:
-  - backups (the mechanism needs an ADR; ADR 0015 said none);
-  - a keep-alive, so the free-plan project doesn't pause after 1 week inactive;
-  - an ops runbook ([runbook.md](runbook.md));
-  - a storage watch against the free-plan limits;
-  - a licenses page for the third-party code the app ships;
+  - backups: a weekly encrypted backup of files and data to Cloudflare R2, as a Worker cron job ([ADR 0018](decisions/0018-record-retention-backups-archive.md)), with a restore drill;
+  - a keep-alive, so the free-plan project doesn't pause after 7 days of low activity (a daily Worker cron job, ADR 0018);
+  - ✅ an ops runbook ([runbook.md](runbook.md), #34);
+  - a storage watch against the free-plan limits (warns at 70%, ADR 0018);
+  - a firm-owned yearly archive per client, built in the browser, and stored photos cropped to the detected receipt (ADR 0018);
+  - the firm's written retention policy (ADR 0018);
+  - ✅ a licenses page for the third-party code the app ships (#36);
   - the no-walkthrough usability test;
   - onboarding the firm.
 
@@ -45,8 +47,8 @@ Owner decision 2026-12-03. The phases below are the build plan; releases are wha
 The first thing the firm uses is the **pilot**: receipt capture and an archive, with no matching, on managed services (ADR 0015). It replaces the earlier "first release" plan, which built the same scope on the custom platform (Phases 5–7). The MVP below (v0.1 with card and cash matching) is unchanged.
 - **Scope in:** sign in with email, password and TOTP MFA (invite-only) → pick a client → photograph receipts on a phone, or upload many at once → in-browser processing (shrink, black and white, contrast, manual crop; re-encoding strips EXIF and GPS) → in-browser OCR (PP-OCRv5 mobile, ADR 0016) prefills vendor, date and total, staff fix fields by hand → find receipts in a searchable archive organized by client, year, month and vendor.
 - **Stretch:** several receipts cropped from one photo.
-- **Scope out (after the pilot):** matching, statements, the eval harness, the audit pack, quotas, the job queue, the LLM extraction path, app-level encryption (ADR 0005 is revisited before the MVP).
-- **Stack:** Vite + React + TypeScript single-page app on the Cloudflare Pages free plan; Supabase free plan for auth, Postgres with RLS on every table (each with a test, policies require `aal2`) and a private storage bucket. No receipt data goes to any outside processor beyond Supabase and Cloudflare. Backups are a Release 1 item, and the mechanism needs an ADR; until then the firm keeps the paper receipts.
+- **Scope out (after the pilot):** matching, statements, the eval harness, the audit pack (the pilot gets a yearly archive instead, ADR 0018), quotas, the job queue, the LLM extraction path, app-level encryption (ADR 0005 is revisited before the MVP).
+- **Stack:** Vite + React + TypeScript single-page app on the Cloudflare Pages free plan; Supabase free plan for auth, Postgres with RLS on every table (each with a test, policies require `aal2`) and a private storage bucket. No receipt data goes to any outside processor beyond Supabase and Cloudflare. Backups are a Release 1 item: weekly, encrypted, to Cloudflare R2 by a Worker cron job ([ADR 0018](decisions/0018-record-retention-backups-archive.md)); until they run, the firm keeps the paper receipts.
 - **Constraint:** no firm access and no real client receipts until the done-when below is met. The usability test runs on the pilot project with synthetic or printed sample receipts, deleted before the firm is invited. Once real firm data exists, a separate staging project is required before any change is tested (ADR 0015).
 - **Write audit:** an append-only `audit_log` filled by triggers on clients and receipts (who, what, when), with no update or delete policy and a test. Read auditing is revisited before the MVP.
 - **Build order:**
