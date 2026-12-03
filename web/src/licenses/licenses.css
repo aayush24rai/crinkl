@@ -1,0 +1,19 @@
+/* Licenses page only. Kept out of styles.css so other lanes' style changes don't conflict. */
+.licenses-list {
+  padding-left: 1.25rem;
+}
+
+.licenses-list li + li {
+  margin-top: 0.25rem;
+}
+
+.licenses-list a,
+.licenses-text p {
+  overflow-wrap: anywhere;
+}
+
+.licenses-text pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}

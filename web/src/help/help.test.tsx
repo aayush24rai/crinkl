@@ -15,6 +15,7 @@ const SECTIONS = [
   'No AI or outside services',
   'Keep the paper receipts',
   'Help with your account',
+  'Open-source software',
 ];
 
 describe('help page', () => {
@@ -26,11 +27,13 @@ describe('help page', () => {
     expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 
-  test('it says iPhone photos work in Chrome and Edge, not only Safari', async () => {
+  test('it says iPhone photos work in Chrome, Edge and Safari, and what to do in Firefox', async () => {
     renderWith(fakeSupabase(), '/help');
     await screen.findByRole('heading', { level: 1, name: 'Help' });
     expect(screen.getByText(/iPhone \(HEIC\) photos work in Chrome, Edge and Safari/)).toBeTruthy();
-    expect(screen.queryByText(/Most Compatible/)).toBeNull();
+    expect(
+      screen.getByText(/like Firefox, set the iPhone to Most Compatible: open the Settings app, then Camera, then Formats\./),
+    ).toBeTruthy();
   });
 
   test('it says to check the photo itself before confirming', async () => {
