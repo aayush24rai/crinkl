@@ -7,6 +7,7 @@ import {
   parseReceipt,
   parseTotal,
   parseVendor,
+  vendorReasons,
   type OcrLine,
 } from './parse';
 
@@ -122,6 +123,178 @@ describe('parseVendor', () => {
   });
   test('trims to 80 characters', () => {
     expect(parseVendor(['A'.repeat(120)])).toHaveLength(80);
+  });
+});
+
+// Synthetic OCR rows with a box height in pixels: [height, "word word@conf ..."].
+// Made-up store names only.
+function rows(...lines: [number, string][]): OcrLine[] {
+  return lines.map(([height, text]) => ({ ...ocr(text)[0]!, height }));
+}
+const vendorOf = (...lines: [number, string][]) => {
+  const r = parseOcr(rows(...lines), TODAY);
+  return { vendor: r.fields.vendor, marked: r.check.includes('vendor') };
+};
+
+describe('vendor from position and size', () => {
+  test('A: an order ID line under the name is never the vendor', () => {
+    // The ID line larger than the name, then the same size.
+    for (const idHeight of [44, 30]) {
+      expect(
+        vendorOf([30, 'NORTHWIND MARKET'], [idHeight, 'ORDER #A1234567'], [24, '11/20/2026 14:02'], [24, 'TOTAL 5.00']).vendor,
+      ).toBe('NORTHWIND MARKET');
+    }
+    // Without the "#", the order word before a number skips it.
+    expect(vendorOf([44, 'ORDER 5521'], [30, 'NORTHWIND MARKET']).vendor).toBe('NORTHWIND MARKET');
+    expect(vendorOf([44, '#A1234567'], [30, 'NORTHWIND MARKET']).vendor).toBe('NORTHWIND MARKET');
+  });
+  test('B: a regular-font name at the top is picked, marked as a guess', () => {
+    const lines: [number, string][] = [
+      [24, 'BLUE HERON CAFE'],
+      [20, 'Fresh coffee daily'],
+      [24, 'Table 12 Server Sam'],
+      [24, '11/20/2026'],
+      [24, 'TOTAL 5.00'],
+    ];
+    expect(vendorOf(...lines)).toEqual({ vendor: 'BLUE HERON CAFE', marked: true });
+    // The store website in the footer confirms it: not marked.
+    expect(vendorOf(...lines, [20, 'Visit blueheroncafe.com'])).toEqual({ vendor: 'BLUE HERON CAFE', marked: false });
+    expect(vendorOf(...lines, [20, 'www.blue-heron.com'])).toEqual({ vendor: 'BLUE HERON CAFE', marked: false });
+  });
+  test('a website that matches a lower line picks it', () => {
+    expect(vendorOf([24, 'Welcome friends'], [24, 'Cedar Pharmacy'], [20, 'cedarpharmacy.com']).vendor).toBe('Cedar Pharmacy');
+  });
+  test('a website too short or unrelated is not evidence', () => {
+    for (const site of ['ced.com', 'www.menu.com', 'samplepay.com']) {
+      expect(vendorOf([24, 'Welcome friends'], [24, 'Lunch Menu'], [20, site])).toEqual({
+        vendor: 'Welcome friends',
+        marked: true,
+      });
+    }
+  });
+  test('a clearly larger logo line beats a smaller earlier line, unmarked', () => {
+    expect(vendorOf([22, 'Welcome to'], [48, 'MAPLE HARDWARE'], [22, '42 Elm Ave'], [22, 'TOTAL 5.00'])).toEqual({
+      vendor: 'MAPLE HARDWARE',
+      marked: false,
+    });
+  });
+  test('slightly larger is not clearly larger: the topmost of the largest, marked', () => {
+    expect(vendorOf([22, 'Welcome to'], [26, 'MAPLE HARDWARE'], [22, 'Fresh daily'])).toEqual({
+      vendor: 'Welcome to',
+      marked: true,
+    });
+  });
+  test('exactly 1.25 times every other candidate counts as clearly larger', () => {
+    expect(vendorOf([40, 'Welcome to'], [50, 'MAPLE HARDWARE'], [22, 'TOTAL 5.00'])).toEqual({
+      vendor: 'MAPLE HARDWARE',
+      marked: false,
+    });
+  });
+  test('larger than the other candidates but not than most lines: the topmost of the largest, marked', () => {
+    expect(
+      vendorOf([20, 'Welcome to'], [26, 'MAPLE HARDWARE'], [40, '1.00'], [40, '2.00'], [40, '3.00'], [40, 'TOTAL 6.00']),
+    ).toEqual({ vendor: 'MAPLE HARDWARE', marked: true });
+  });
+  test('a website match beats a clearly larger line', () => {
+    expect(vendorOf([48, 'WELCOME FRIENDS'], [22, 'Cedar Pharmacy'], [20, 'cedarpharmacy.com']).vendor).toBe('Cedar Pharmacy');
+  });
+  test('two tied large candidates: the topmost, marked', () => {
+    expect(vendorOf([46, 'SUMMIT'], [44, 'GROCERY OUTLET'], [22, 'Fresh daily'], [22, 'TOTAL 5.00'])).toEqual({
+      vendor: 'SUMMIT',
+      marked: true,
+    });
+  });
+  test('without geometry, several candidates give the topmost, marked; one gives it unmarked', () => {
+    const several = parseOcr(ocr('RIVERSIDE DELI', 'Fresh daily', 'TOTAL 5.00'), TODAY);
+    expect(several.fields.vendor).toBe('RIVERSIDE DELI');
+    expect(several.check).toContain('vendor');
+    const one = parseOcr(ocr('RIVERSIDE DELI', '11/20/2026', 'TOTAL 5.00'), TODAY);
+    expect(one.fields.vendor).toBe('RIVERSIDE DELI');
+    expect(one.check).not.toContain('vendor');
+  });
+  test.each([
+    'TABLE 12',
+    'Ticket 7',
+    'Check #3301',
+    'CHK Seven',
+    'Order: 55',
+    'Order Number: 5521',
+    'ORDER NO 55',
+    'Order Type: Dine In',
+    'Check No. 3301',
+    'Ticket No 7',
+    'Table No 12',
+    'Guest Count: 2',
+    'ORD Pickup',
+    'Server Alex',
+    'Cashier Pat',
+    'Register Two',
+    'Guests 2',
+    'TKT Seven',
+    'TBL Seven',
+    'INV Copy',
+    'Transaction Approved',
+    'TXN Approved',
+    'REG Two',
+    'Invoice Copy',
+    'Trans Approved',
+    'Terminal Two',
+    'Station 2',
+    'Receipt Copy',
+    'Guests #2',
+    'Reference ABCD12345',
+    'Opened 14:02 PM',
+    'hello@sample.example',
+    'Visit samplestore.com',
+  ])('a detail line (%s) is skipped', (detail) => {
+    expect(parseVendor([detail, 'OAK STREET BOOKS'])).toBe('OAK STREET BOOKS');
+  });
+  test('a detail word inside a longer word is part of a name', () => {
+    expect(parseVendor(['ORDERLY GOODS', 'Fresh daily'])).toBe('ORDERLY GOODS');
+    expect(parseVendor(['CHECKERS CORNER', 'Fresh daily'])).toBe('CHECKERS CORNER');
+  });
+  test.each(['FARM TABLE BISTRO', 'HILLTOP STATION', 'GUEST HOUSE INN', 'CHECK POINT MARKET', 'TICKET STUB BOOKS', 'MAIL ORDER SUPPLY'])(
+    'a name word without a number after it (%s) is kept',
+    (name) => {
+      expect(parseVendor([name, 'Fresh daily'])).toBe(name);
+    },
+  );
+  test('a store number after the name is dropped and the name kept', () => {
+    expect(vendorOf([48, 'SAMPLE STORE #12'], [24, 'Fresh daily'], [24, 'TOTAL 5.00'])).toEqual({
+      vendor: 'SAMPLE STORE',
+      marked: false,
+    });
+    expect(parseVendor(['SAMPLE MART 4521', 'Fresh daily'])).toBe('SAMPLE MART');
+    expect(parseVendor(['SAMPLE MART # 4521', 'Fresh daily'])).toBe('SAMPLE MART');
+    // Digits joined to a word are not a store number: the line stays a detail line.
+    expect(parseVendor(['Reference ABCD12345', 'OAK STREET BOOKS'])).toBe('OAK STREET BOOKS');
+    // A number-led name keeps its number.
+    expect(parseVendor(['7 ELEVEN', '42 Elm Ave'])).toBe('7 ELEVEN');
+  });
+  test('the store number is dropped only from the name: other checks see the whole line', () => {
+    expect(parseVendor(['Nov 20 2026', 'BLUE HERON CAFE'])).toBe('BLUE HERON CAFE');
+    expect(parseVendor(['Order Number 5521', 'BLUE HERON CAFE'])).toBe('BLUE HERON CAFE');
+    expect(parseVendor(['Springfield ST 00000', 'BLUE HERON CAFE'])).toBe('BLUE HERON CAFE');
+    expect(parseVendor(['Springfield, ST 00000-0000', 'BLUE HERON CAFE'])).toBe('BLUE HERON CAFE');
+    expect(vendorOf([30, 'NORTHWIND MARKET'], [44, 'Order Number: 5521'], [24, 'TOTAL 5.00']).vendor).toBe('NORTHWIND MARKET');
+  });
+  test('only the first 8 rows are candidates', () => {
+    const filler = Array.from({ length: 8 }, () => '12.00');
+    expect(parseVendor([...filler, 'LATE STORE NAME'])).toBeNull();
+  });
+  test('vendorReasons says what happened to each line, for the benchmark', () => {
+    const lines = rows([30, 'NORTHWIND MARKET'], [30, 'ORDER 55'], [30, 'Fresh daily'], [24, 'Phone Sample Store Downtown (555) 010-0100']);
+    expect(vendorReasons([...lines, ...ocr(...Array.from({ length: 5 }, () => '1.00'))]).map((r) => r.reason)).toEqual([
+      'picked-topmost',
+      'skipped-detail',
+      'beaten-by-topmost',
+      'skipped-phone',
+      'skipped-letters',
+      'skipped-letters',
+      'skipped-letters',
+      'skipped-letters',
+      'below-top-rows',
+    ]);
   });
 });
 

@@ -11,6 +11,8 @@
 // --browser B     chromium, webkit or both (default both)
 // --cutoffs D,C   the drop and check cut-offs to report at (default: the parser's)
 // --base URL      the dev server (default http://localhost:5173)
+// --vendor-reasons counts what happened to the line holding each private receipt's
+//                 true vendor (picked, skipped by which rule, beaten by which rule)
 // --leak-test     prints one private truth value on purpose, to prove the leak check
 //
 // Private results are compared in memory. Before anything is printed, the output is
@@ -27,6 +29,7 @@ function args(argv) {
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '');
     if (key === 'leak-test') out.leakTest = true;
+    else if (key === 'vendor-reasons') out.vendorReasons = true;
     else out[key] = argv[++i];
   }
   out.synthetic = Number(out.synthetic);
@@ -83,7 +86,7 @@ async function runBrowser(type) {
     async ({ privateCount, synthetic, seed }) => {
       /* global document */
       const { readLines, stopOcr } = await import('/src/ocr/worker.ts');
-      const { CHECK_BELOW, DROP_BELOW, findFields, localToday } = await import('/src/ocr/parse.ts');
+      const { CHECK_BELOW, DROP_BELOW, findFields, localToday, vendorReasons } = await import('/src/ocr/parse.ts');
       const { findReceipt } = await import('/src/photo/autoCrop.ts');
       const { FULL_CROP } = await import('/src/photo/math.ts');
 
@@ -176,7 +179,8 @@ async function runBrowser(type) {
         const t0 = performance.now();
         const lines = await readLines(blob, crop);
         const ms = performance.now() - t0;
-        return { ms, found: findFields(lines, today) };
+        // The lines' text stays in memory for the reason count; it is never printed.
+        return { ms, found: findFields(lines, today), vendorLines: vendorReasons(lines) };
       }
 
       const warm = await synth();
@@ -268,6 +272,19 @@ function table(title, rows) {
   return lines;
 }
 
+// What happened to the first line that holds the true vendor, counted over receipts.
+function vendorReasonCounts(results, truths) {
+  const counts = {};
+  results.forEach((res, i) => {
+    const want = normVendor(truths[i].vendor);
+    // Whole words only: a vendor "ACE" is not in a "PLACE" line.
+    const line = want ? res.vendorLines.find((l) => ` ${normVendor(l.text)} `.includes(` ${want} `)) : null;
+    const reason = !want ? 'no-truth' : line ? line.reason : 'not-read-as-one-line';
+    counts[reason] = (counts[reason] ?? 0) + 1;
+  });
+  return Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', ');
+}
+
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y);
   return s.length ? Math.round(s[(s.length - 1) >> 1]) : 0;
@@ -282,6 +299,7 @@ for (const name of browsers) {
   const synthTruths = res.synthetic.map((r) => r.truth);
   out.push(`  cold ${Math.round(res.coldMs)} ms; median per receipt: private ${median(res.private.map((r) => r.ms))} ms, synthetic ${median(res.synthetic.map((r) => r.ms))} ms`);
   if (privateSet.length) out.push(...table('private', score(res.private, privateSet, drop, check)));
+  if (opts.vendorReasons && privateSet.length) out.push(`  vendor reasons (private): ${vendorReasonCounts(res.private, privateSet)}`);
   const easy = res.synthetic.filter((r) => !r.truth.hard), hard = res.synthetic.filter((r) => r.truth.hard);
   out.push(...table(`synthetic, plain (${easy.length})`, score(easy, easy.map((r) => r.truth), drop, check)));
   out.push(...table(`synthetic, hard (${hard.length})`, score(hard, hard.map((r) => r.truth), drop, check)));

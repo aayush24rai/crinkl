@@ -5,7 +5,8 @@ import type { CardBrand, PaymentMethod, ReceiptFields } from '../lib/types';
 // low-confidence words is left empty or marked for staff to check.
 
 export type OcrWord = { text: string; confidence: number };
-export type OcrLine = { words: OcrWord[] };
+// `height`: the line's tallest box in pixels, when OCR gives it (PP-OCR does).
+export type OcrLine = { words: OcrWord[]; height?: number };
 export type OcrField = keyof ReceiptFields;
 export type OcrResult = { fields: ReceiptFields; check: OcrField[] };
 
@@ -23,9 +24,9 @@ type Found<T> = { value: T; confidence: number; check?: boolean };
 
 // A line's text is its words joined by single spaces, so a match's position maps
 // back to the words it came from.
-type Line = { text: string; words: { start: number; end: number; confidence: number }[] };
+type Line = { text: string; words: { start: number; end: number; confidence: number }[]; height?: number };
 
-function toLine({ words }: OcrLine): Line {
+function toLine({ words, height }: OcrLine): Line {
   let text = '';
   const spans: Line['words'] = [];
   for (const word of words) {
@@ -35,7 +36,7 @@ function toLine({ words }: OcrLine): Line {
     spans.push({ start: text.length, end: text.length + t.length, confidence: word.confidence });
     text += t;
   }
-  return { text, words: spans };
+  return { text, words: spans, height };
 }
 
 // The confidences of the words overlapping text[start, end), lowest first.
@@ -260,25 +261,114 @@ function parseDateFound(lines: Line[], today: string): Found<string> | null {
 const PHONE = /\(?\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}/;
 // A street address starts with a number and has a street word: "42 Elm Avenue".
 const ADDRESS = /^\d+\s+.*\b(st|street|ave|avenue|rd|road|blvd|suite|ste|dr|drive|hwy|ln|lane|way)\b/i;
+// A city line ends with a state code and a ZIP: "Springfield, ST 00000-0000".
+const CITY_LINE = /\b[A-Z]{2}\s+\d{5}(?:-\d{4})?$/;
 // A vendor line is mostly letters; OCR noise from a logo is mostly symbols.
 const MIN_LETTER_SHARE = 0.6;
+// A store number after the name ("SAMPLE STORE #12", "SAMPLE MART 4521") is dropped
+// from the name, and isn't held against it by the letter and DETAIL checks (owner,
+// 2026-12-03). Every other check sees the whole line, so "Nov 20 2026" is a date.
+const STORE_NUMBER = /(?:\s*#\s*\d+|\s+\d{4,})$/;
+// Order, ticket and table numbers, times, and the staff and till lines printed
+// near the name: a "#", 4 digits in a row, a time, or one of these whole words.
+const DETAIL = /#|\d{4}|\b\d{1,2}:\d{2}\b/;
+const DETAIL_WORD = /\b(ord|tkt|tbl|chk|invoice|inv|receipt|trans|transaction|txn|server|cashier|register|reg|terminal)\b/i;
+// Words that are also in store names ("FARM TABLE BISTRO", "HILLTOP STATION") count
+// only before a number, "#" or ":", with an optional label between: "TABLE 12",
+// "Check No. 3301", "Order Number: 5521", "Order Type: Dine In" (owner, 2026-12-03).
+const NUMBERED_DETAIL =
+  /\b(order|ticket|table|check|guest|station)s?\b\.?\s*(?:(?:no|nbr|num|number|count|type|id)\b\.?\s*)?(?:#|:|\d)/i;
+const EMAIL = /\S@\S/;
+// A store website, usually in the footer: "blueheroncafe.com", "www.blue-heron.co".
+// A label is at most 63 characters, which also keeps the match fast on long lines.
+const WEBSITE = /\b(?:www\.)?([a-z0-9][a-z0-9-]{0,62})\.(?:com|net|org|co|us|shop|store)\b/gi;
+// The vendor is one of the receipt's first rows.
+const VENDOR_ROWS = 8;
+// Clearly the largest: this many times every other candidate's height, and the
+// receipt's median line height.
+const LARGER_THAN_OTHERS = 1.25;
+const LARGER_THAN_MEDIAN = 1.15;
+
+// Why a top row is not a vendor candidate.
+type VendorSkip = 'letters' | 'phone' | 'address' | 'date' | 'amount' | 'detail' | 'confidence';
+// How the vendor was chosen among the candidates.
+type VendorRule = 'only' | 'website' | 'largest' | 'topmost';
+type VendorRow = { text: string; confidence: number; height?: number; skip: VendorSkip | null };
+
+function vendorRow(line: Line): VendorRow {
+  const start = line.text.search(/[A-Za-z0-9]/);
+  const trimmed = line.text.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9.)]+$/g, '');
+  const text = trimmed.replace(STORE_NUMBER, '');
+  const letters = (text.match(/[A-Za-z]/g) ?? []).length;
+  const digits = (text.match(/\d/g) ?? []).length;
+  const visible = text.replace(/\s/g, '').length;
+  // Scored by the median word, so one smudged word doesn't sink a clear name.
+  const confidence = medianConfidenceAt(line, start, start + text.length);
+  const skip: VendorSkip | null =
+    letters < 3 || digits > letters || letters < visible * MIN_LETTER_SHARE ? 'letters'
+    : PHONE.test(trimmed) ? 'phone'
+    : ADDRESS.test(trimmed) || CITY_LINE.test(trimmed) ? 'address'
+    : matchDate(trimmed) ? 'date'
+    : trimmed.search(AMOUNT) >= 0 ? 'amount'
+    : DETAIL.test(text) ||
+        DETAIL_WORD.test(trimmed) ||
+        NUMBERED_DETAIL.test(trimmed) ||
+        EMAIL.test(trimmed) ||
+        trimmed.search(WEBSITE) >= 0
+      ? 'detail'
+    // An unsure line (a garbled logo) gives way to the next readable one.
+    : confidence < DROP_BELOW ? 'confidence'
+    : null;
+  return { text: text.slice(0, 80), confidence, height: line.height, skip };
+}
+
+const compact = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// "BLUE HERON CAFE" and blueheroncafe.com or blueheron.com: one contains the other,
+// and the shorter has at least 6 characters, so "Lunch Menu" and menu.com don't match.
+function sameName(a: string, b: string): boolean {
+  return Math.min(a.length, b.length) >= 6 && (a.includes(b) || b.includes(a));
+}
+
+const medianOf = (values: number[]) => [...values].sort((a, b) => a - b)[(values.length - 1) >> 1] ?? 0;
+
+// The top rows, each with why it was skipped, and the chosen candidate. One candidate
+// wins. Of several, a name that matches the store's website wins, then a clearly
+// larger line; otherwise the topmost of the largest is a guess, filled and marked.
+function vendorRows(lines: Line[]): { rows: VendorRow[]; pick: { row: VendorRow; rule: VendorRule } | null } {
+  const rows = lines.slice(0, VENDOR_ROWS).map(vendorRow);
+  const candidates = rows.filter((r) => !r.skip);
+  if (candidates.length <= 1) return { rows, pick: candidates[0] ? { row: candidates[0], rule: 'only' } : null };
+  const sites = lines.flatMap((l) => [...l.text.matchAll(WEBSITE)].map((m) => compact(m[1]!)));
+  const site = candidates.find((c) => sites.some((s) => sameName(compact(c.text), s)));
+  if (site) return { rows, pick: { row: site, rule: 'website' } };
+  const tallest = Math.max(...candidates.map((c) => c.height ?? 0));
+  // The tallest and those less than 1.25 times shorter: exactly 1.25 times is clearly larger.
+  const tall = candidates.filter((c) => (c.height ?? 0) === tallest || (c.height ?? 0) * LARGER_THAN_OTHERS > tallest);
+  const median = medianOf(lines.flatMap((l) => l.height ?? []));
+  const rule = tall.length === 1 && tallest >= median * LARGER_THAN_MEDIAN ? 'largest' : 'topmost';
+  return { rows, pick: { row: tall[0]!, rule } };
+}
 
 function parseVendorFound(lines: Line[]): Found<string> | null {
-  for (const line of lines.slice(0, 8)) {
-    const start = line.text.search(/[A-Za-z0-9]/);
-    const text = line.text.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9.)]+$/g, '');
-    const letters = (text.match(/[A-Za-z]/g) ?? []).length;
-    const digits = (text.match(/\d/g) ?? []).length;
-    const visible = text.replace(/\s/g, '').length;
-    if (letters < 3 || digits > letters || letters < visible * MIN_LETTER_SHARE) continue;
-    if (PHONE.test(text) || ADDRESS.test(text) || matchDate(text) || text.search(AMOUNT) >= 0) continue;
-    // Scored by the median word, so one smudged word doesn't sink a clear name.
-    const confidence = medianConfidenceAt(line, start, start + text.length);
-    // An unsure line (a garbled logo) gives way to the next readable one.
-    if (confidence < DROP_BELOW) continue;
-    return { value: text.slice(0, 80), confidence };
-  }
-  return null;
+  const { pick } = vendorRows(lines);
+  return pick && { value: pick.row.text, confidence: pick.row.confidence, check: pick.rule === 'topmost' };
+}
+
+// For the local OCR benchmark's --vendor-reasons count (scripts/ocr-bench.mjs): every
+// line's text and what happened to it as a vendor candidate. The text is receipt
+// data: it must never reach logs, errors or the UI.
+export function vendorReasons(ocrLines: OcrLine[]): { text: string; reason: string }[] {
+  const lines = ocrLines.map(toLine).filter((l) => l.text);
+  const { rows, pick } = vendorRows(lines);
+  return lines.map((line, i) => {
+    const row = rows[i];
+    const reason = !row ? 'below-top-rows'
+      : row.skip ? `skipped-${row.skip}`
+      : row === pick?.row ? `picked-${pick.rule}`
+      : `beaten-by-${pick!.rule}`;
+    return { text: line.text, reason };
+  });
 }
 
 export function parseVendor(lines: string[]): string | null {
