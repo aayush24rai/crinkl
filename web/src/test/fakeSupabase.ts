@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import type { Supabase } from '../lib/supabase';
 
 export type Op = { op: string; args: unknown[] };
-export type Result = { data: unknown; error: { message: string; code?: string } | null };
+export type Result = { data: unknown; error: { message: string; code?: string; details?: string } | null };
 export type TableHandler = (ops: Op[]) => Result;
 
 export type AuthSetup = {

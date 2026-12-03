@@ -1,3 +1,4 @@
+import { saveErrorMessage } from '../lib/errors';
 import { BUCKET, SIGNED_URL_SECONDS, type Supabase } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
 import type { OcrResult } from '../ocr/parse';
@@ -102,7 +103,7 @@ export async function saveDraft(
     .eq('id', receiptId)
     .eq('status', 'draft')
     .select('*');
-  if (error) throw new Error(`Could not save: ${error.message}`);
+  if (error) throw new Error(saveErrorMessage('Could not save', error));
   const row = data[0];
   if (!row) throw new Error('Could not save: this receipt is already confirmed or was removed.');
   return row;
