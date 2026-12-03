@@ -2,6 +2,22 @@
 
 Each sub-phase has a "done when." Move on only when it's met. Decisions live in `docs/decisions/`; the full picture is in `docs/brief.md`.
 
+## Releases
+
+Owner decision 2026-12-03. The phases below are the build plan; releases are what the firm gets.
+
+- **Release 1: the capture product.** Everything built for the pilot so far: sign-in with TOTP MFA, clients, capture from phones and computers (HEIC included), auto-crop, in-browser OCR prefill with "Check this" marks, payment fields, review, a searchable archive, CSV export, edit-conflict protection, text limits, and the Help page. To finish it:
+  - backups (the mechanism needs an ADR; ADR 0015 said none);
+  - a keep-alive, so the free-plan project doesn't pause after 1 week inactive;
+  - an ops runbook ([runbook.md](runbook.md));
+  - a storage watch against the free-plan limits;
+  - a licenses page for the third-party code the app ships;
+  - the no-walkthrough usability test;
+  - onboarding the firm.
+
+  The checklist is "Release 1 done" in [STATUS.md](STATUS.md#release-1-done). The Pilot section below holds its scope, stack and constraints.
+- **Release 2: statements and matching.** v0.1 (Phases 1 to 8: contracts and eval data, statement ingestion, receipt extraction, matching for card and cash, the backend, the firm dashboard, deploy and launch), then v0.2 (checks, invoices, refunds).
+
 ## v0.1 — MVP
 
 ### Phase 0: Foundations
@@ -30,7 +46,7 @@ The first thing the firm uses is the **pilot**: receipt capture and an archive, 
 - **Scope in:** sign in with email, password and TOTP MFA (invite-only) → pick a client → photograph receipts on a phone, or upload many at once → in-browser processing (shrink, black and white, contrast, manual crop; re-encoding strips EXIF and GPS) → in-browser OCR (PP-OCRv5 mobile, ADR 0016) prefills vendor, date and total, staff fix fields by hand → find receipts in a searchable archive organized by client, year, month and vendor.
 - **Stretch:** several receipts cropped from one photo.
 - **Scope out (after the pilot):** matching, statements, the eval harness, the audit pack, quotas, the job queue, the LLM extraction path, app-level encryption (ADR 0005 is revisited before the MVP).
-- **Stack:** Vite + React + TypeScript single-page app on the Cloudflare Pages free plan; Supabase free plan for auth, Postgres with RLS on every table (each with a test, policies require `aal2`) and a private storage bucket. No receipt data goes to any outside processor beyond Supabase and Cloudflare. No backups; the firm keeps the paper receipts.
+- **Stack:** Vite + React + TypeScript single-page app on the Cloudflare Pages free plan; Supabase free plan for auth, Postgres with RLS on every table (each with a test, policies require `aal2`) and a private storage bucket. No receipt data goes to any outside processor beyond Supabase and Cloudflare. Backups are a Release 1 item, and the mechanism needs an ADR; until then the firm keeps the paper receipts.
 - **Constraint:** no firm access and no real client receipts until the done-when below is met. The usability test runs on the pilot project with synthetic or printed sample receipts, deleted before the firm is invited. Once real firm data exists, a separate staging project is required before any change is tested (ADR 0015).
 - **Write audit:** an append-only `audit_log` filled by triggers on clients and receipts (who, what, when), with no update or delete policy and a test. Read auditing is revisited before the MVP.
 - **Build order:**
@@ -47,11 +63,11 @@ The first thing the firm uses is the **pilot**: receipt capture and an archive, 
 
 ### MVP (v0.1) backlog from the pilot
 Found while running the pilot (2026-12-01). Each is picked up in the phase named.
-- ✅ **HEIC in Chromium desktop browsers** (top of this backlog, 2026-12-01: the pilot firm uploads from Chrome and Edge on computers). Done in #33, pending merge (2026-12-03): libheif-js in a same-origin worker, loaded only when the browser can't decode a HEIC ([ADR 0017](decisions/0017-browser-heic-decoder.md), [spec](tasks/2026-12-03-web-heic-chromium.md)). Follow-up web PR: a licenses page and a "Most Compatible" tip for browsers without HEIC support (see [STATUS](STATUS.md)).
+- ✅ **HEIC in Chromium desktop browsers** (top of this backlog, 2026-12-01: the pilot firm uploads from Chrome and Edge on computers). Done in #33, merged 2026-12-03: libheif-js in a same-origin worker, loaded only when the browser can't decode a HEIC ([ADR 0017](decisions/0017-browser-heic-decoder.md), [spec](tasks/2026-12-03-web-heic-chromium.md)). Follow-up web PR: a licenses page and a "Most Compatible" tip for browsers without HEIC support (see [STATUS](STATUS.md)).
 - **OCR date misreads.** The real-iPhone test misread a date (fixed by hand). Collect synthetic examples of misread dates for the eval harness (Phases 1.1 and 3.7).
 - **A per-client card list for matching.** The cards (brand and last 4) each client uses, built from confirmed receipts, so card matching can tell clients' cards apart (Phase 4.2).
 - **Per-person staff accounts.** Each staff member gets their own account through plus-addressing on the firm's one work email (for example `office+name@...`), never a shared account. Up to 5 staff at once (Phase 5.2).
-- **Edit-conflict protection.** When two staff edit the same receipt, the second save fails instead of overwriting: an optimistic check on `updated_at` (Phase 6.4).
+- ✅ **Edit-conflict protection.** Done for receipts in #27 (2026-12-02); client rename is a backlog note. When two staff edit the same receipt, the second save fails instead of overwriting: an optimistic check on `updated_at` (Phase 6.4).
 
 ### Phase 2: Statement ingestion (library lane)
 - **2.1** PDF parser for 1–2 bank layouts → normalized transactions (which banks: open question in the brief). Statements arrive as PDFs, so this comes first (ADR 0014).

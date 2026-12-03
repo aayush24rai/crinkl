@@ -1,7 +1,7 @@
 # Pilot contract: tables, storage, RLS, accounts, lanes
 
 **Date:** 2026-11-29
-**Status:** approved (owner scaffold PR, `docs/tasks/2026-11-29-pilot-scaffold.md`). Amended 2026-11-29 (#10 departures) and 2026-12-01 (payment fields), owner-approved.
+**Status:** approved (owner scaffold PR, `docs/tasks/2026-11-29-pilot-scaffold.md`). Amended 2026-11-29 (#10 departures), 2026-12-01 (payment fields), 2026-12-02 (text limits, blank vendor, edit conflict, auto-crop, Help page) and 2026-12-03 (the Amex prefill rule as built in #18), owner-approved.
 **Applies to:** the api lane (`supabase/migrations/`, `supabase/tests/`) and the web lane (`web/`). Source: [ADR 0015](../decisions/0015-pilot-stack.md).
 
 This is the shared contract both lanes build against. It is owner-only (`lanes.toml`, CODEOWNERS): a lane that needs it changed proposes the change in its PR description, and the owner edits this file.
@@ -10,7 +10,12 @@ This is the shared contract both lanes build against. It is owner-only (`lanes.t
 
 - **2026-11-29, owner-approved:** #10's four departures, built in PR #10 ([spec](2026-11-29-pilot-schema.md), "Owner decisions during the session"): two indexes; the confirmed-photo lock trigger; its function, a second security definer function; versioning pinned off and archived objects ignored. See [Indexes](#indexes), [Storage](#storage) and the audit and lock triggers under [RLS and grants](#rls-and-grants).
 - **2026-12-01, owner decision:** the payment fields `payment_method`, `card_last4` and `card_brand` on `receipts`. See [Payment fields](#payment-fields). Built in #16 (api lane: migration and pgTAP tests) and #15 (web lane); the migration was applied to the hosted project on 2026-12-01.
-- **2026-12-01, owner decision:** two more OCR prefill rules for the payment fields: the last 4 right after a brand name, and `AMEX` or `AMERICAN EXPRESS` prefilling `credit_card`. See OCR prefill under [Who builds what](#who-builds-what). Not built yet: the web lane.
+- **2026-12-01, owner decision:** two more OCR prefill rules for the payment fields: the last 4 right after a brand name, and `AMEX` or `AMERICAN EXPRESS` prefilling `credit_card`. See OCR prefill under [Who builds what](#who-builds-what). Built in #18, where Amex with `DEBIT` leaves the method null (owner, 2026-12-01, [spec](2026-12-01-web-ocr-quality.md)); the rule below now says so.
+- **2026-12-02, owner decision (#25):** text limits. Firm and client names need a non-whitespace character and at most 200 characters; vendor at most 200. See [Tables](#tables). Migration `20261202120000_text_limits.sql`, applied to the hosted project on 2026-12-02 ([spec](2026-12-02-api-text-limits.md)).
+- **2026-12-02, owner decision (#28):** a blank vendor is rejected: `vendor` is null or contains a non-whitespace character. Existing blank vendors, confirmed ones included, became null. See [Tables](#tables). Migration `20261202130000_vendor_not_blank.sql`, applied on 2026-12-02 after #26's web build was live ([spec](2026-12-02-api-empty-vendor.md)).
+- **2026-12-02, owner decision (#27):** edit conflict on receipts, an optimistic check on `updated_at` in the client. No database change. See the web lane under [Who builds what](#who-builds-what) ([spec](2026-12-02-web-edit-conflict.md)).
+- **2026-12-02, owner decision (#23):** auto-crop sets the area OCR reads only; the uploaded photo stays whole unless staff crop by hand. See [Upload order](#upload-order-web-lane) and the web lane ([spec](2026-12-02-web-auto-crop.md)).
+- **2026-12-02, owner decision (#24):** a public Help page at `/help`, the only page open in every sign-in state. See the web lane ([spec](2026-12-02-web-help-page.md)).
 
 ## Tables
 
@@ -18,10 +23,10 @@ All in `public`. Every id is `uuid primary key default gen_random_uuid()` unless
 
 | Table | Columns | Notes |
 |---|---|---|
-| `firms` | `id`, `name text not null` | Written by the owner only. |
+| `firms` | `id`, `name text not null` | Written by the owner only. `firms_name_length_check`: `name ~ '[^[:space:]]' and char_length(name) <= 200` (#25). |
 | `firm_members` | `firm_id uuid not null → firms`, `user_id uuid not null → auth.users on delete cascade`; PK `(firm_id, user_id)` | Written by the owner only (dashboard or migration). No role column: staff roles are an open question in the brief. |
-| `clients` | `id`, `firm_id uuid not null → firms`, `name text not null`, `created_by uuid not null default auth.uid()`; `unique (id, firm_id)` | |
-| `receipts` | `id`, `firm_id uuid not null`, `client_id uuid not null`, `vendor text`, `receipt_date date`, `total_cents bigint check (total_cents >= 0)`, `payment_method text`, `card_last4 text`, `card_brand text` (checks in [Payment fields](#payment-fields)), `status text not null default 'draft' check (status in ('draft', 'confirmed'))`, `storage_path text not null unique`, `created_by uuid not null default auth.uid()`, `updated_at timestamptz not null default now()` (set by a `before update` trigger, `security invoker`) | FK `(client_id, firm_id) → clients (id, firm_id)`, so a receipt can't point at another firm's client. Check `storage_path = firm_id::text || '/' || client_id::text || '/' || id::text || '.jpg'`. `vendor`, `receipt_date`, `total_cents` and the payment fields are nullable: OCR may find nothing and staff fill them in. A receipt can't be confirmed while `payment_method` is null. `draft` = prefilled, not yet checked by staff; `confirmed` = staff checked the fields. **A confirmed receipt is locked:** staff can no longer change it, delete it or its photo; the owner fixes it in the dashboard if needed. |
+| `clients` | `id`, `firm_id uuid not null → firms`, `name text not null`, `created_by uuid not null default auth.uid()`; `unique (id, firm_id)` | `clients_name_length_check`: `name ~ '[^[:space:]]' and char_length(name) <= 200`, on the raw value, so padding counts (#25). |
+| `receipts` | `id`, `firm_id uuid not null`, `client_id uuid not null`, `vendor text`, `receipt_date date`, `total_cents bigint check (total_cents >= 0)`, `payment_method text`, `card_last4 text`, `card_brand text` (checks in [Payment fields](#payment-fields)), `status text not null default 'draft' check (status in ('draft', 'confirmed'))`, `storage_path text not null unique`, `created_by uuid not null default auth.uid()`, `updated_at timestamptz not null default now()` (set by a `before update` trigger, `security invoker`) | FK `(client_id, firm_id) → clients (id, firm_id)`, so a receipt can't point at another firm's client. Check `storage_path = firm_id::text || '/' || client_id::text || '/' || id::text || '.jpg'`. `vendor`, `receipt_date`, `total_cents` and the payment fields are nullable: OCR may find nothing and staff fill them in. A receipt can't be confirmed while `payment_method` is null. `vendor` is null or contains a non-whitespace character (`receipts_vendor_not_blank_check`, #28) and is at most 200 characters (`receipts_vendor_length_check`, #25). What `[[:space:]]` matches follows the database locale (ICU `en_US.UTF-8`, hosted and local). `draft` = prefilled, not yet checked by staff; `confirmed` = staff checked the fields. **A confirmed receipt is locked:** staff can no longer change it, delete it or its photo; the owner fixes it in the dashboard if needed. |
 | `audit_log` | `id bigint generated always as identity primary key`, `firm_id uuid not null`, `actor uuid`, `table_name text not null`, `row_id uuid not null`, `action text not null check (action in ('insert', 'update', 'delete'))`, `at timestamptz not null default now()` | Append-only. Never stores receipt text, amounts or vendor names. No `created_at` (it has `at`). |
 
 Money is integer cents. Single currency (USD) in the pilot.
@@ -124,6 +129,8 @@ Payment fields (2026-12-01):
 - The backfill: a confirmed receipt with a null method ends up `unknown`.
 - The index on `receipts (firm_id, client_id, card_last4)` exists.
 
+Text limits and blank vendor (2026-12-02): `08_text_limits.test.sql` and `09_vendor_not_blank.test.sql` (200 accepted, 201 rejected with the named check, whitespace-only names and blank vendors rejected, characters counted rather than bytes, the blank-vendor conversion).
+
 ## Staff accounts (no email in the pilot)
 
 - **Onboarding, in this order (owner):**
@@ -143,11 +150,11 @@ Payment fields (2026-12-01):
 
 ## Upload order (web lane)
 
-1. Process the photo in the browser (shrink, black and white, contrast, crop, re-encode to JPEG; re-encoding strips EXIF and GPS). If processing fails, reject the photo. The raw photo is never uploaded.
+1. Process the photo in the browser (shrink, black and white, contrast, manual crop, re-encode to JPEG; re-encoding strips EXIF and GPS). If processing fails, reject the photo. The raw photo is never uploaded.
 2. Generate `receipt_id` with `crypto.randomUUID()`.
 3. Insert the `receipts` row as `draft` with its `storage_path`.
 4. Upload the processed JPEG to that path (no upsert).
-5. Run OCR and save the prefilled fields (vendor, date, total, payment method, card brand, card last 4); staff fix them, choose a payment method, and set `confirmed`, which locks the receipt.
+5. Run OCR on the reading area (the auto-crop box, or the whole photo; a manual crop replaces it) and save the prefilled fields (vendor, date, total, payment method, card brand, card last 4); staff fix them, choose a payment method, and set `confirmed`, which locks the receipt.
 6. If the upload fails, delete the row. If the photo did land (the error came after the write), delete the photo first, then the row.
 
 **Deleting a draft:** delete the photo first, then the row (the storage delete policy needs the draft row). A confirmed receipt can't be deleted by staff.
@@ -166,11 +173,16 @@ Payment fields (2026-12-01):
   - TypeScript types written by hand from this contract until `supabase gen types` can run against the api lane's migrations.
   - Payment fields (2026-12-01):
     - **Review screen:** a payment method select. Brand and last 4 are hidden and cleared when the method is `cash`, `check`, `other` or `unknown`. Confirm is disabled while the method is empty. Last 4 accepts exactly 4 digits.
-    - **OCR prefill:** `CASH` → `cash`, `CREDIT` → `credit_card`, `DEBIT` → `debit_card`; more than one of these words gives null. Brand from `VISA`, `MASTERCARD` or `MC`, `AMEX` or `AMERICAN EXPRESS`, `DISCOVER`; more than one brand gives null. When the brand is Amex (owner decision 2026-12-01): with no method word, or with only `CREDIT` → `credit_card`; with only `DEBIT` → `debit_card`; with `CASH`, or with more than one method word → null. Any other brand alone doesn't choose credit or debit; staff choose. Last 4 from a masked run (`X`, `*` or `#`, then 4 digits, as in `XXXX1234`), or (owner decision 2026-12-01) from exactly 4 digits that follow a brand name after whitespace only, on the same line (as in `AMERICAN EXPRESS 1234`), with no digit, `.` or `,` anywhere later on that line (so `AMEX 1234 25.00` gives no last 4). Two different last 4s give null. Only the 4 digits are kept. When OCR finds a brand or last 4 but no method, the form shows them and asks staff to choose credit or debit; they are saved only with a card method, because the database rejects them otherwise. OCR text is never stored or logged.
+    - **OCR prefill:** `CASH` → `cash`, `CREDIT` → `credit_card`, `DEBIT` → `debit_card`; more than one of these words gives null. Brand from `VISA`, `MASTERCARD` or `MC`, `AMEX` or `AMERICAN EXPRESS`, `DISCOVER`; more than one brand gives null. When the brand is Amex (owner decision 2026-12-01): with no method word, or with only `CREDIT` → `credit_card`; with `DEBIT`, `CASH`, or more than one method word → null, and staff choose (as built in #18). Any other brand alone doesn't choose credit or debit; staff choose. Last 4 from a masked run (`X`, `*` or `#`, then 4 digits, as in `XXXX1234`), or (owner decision 2026-12-01) from exactly 4 digits that follow a brand name after whitespace only, on the same line (as in `AMERICAN EXPRESS 1234`), with no digit, `.` or `,` anywhere later on that line (so `AMEX 1234 25.00` gives no last 4). Two different last 4s give null. Only the 4 digits are kept. When OCR finds a brand or last 4 but no method, the form shows them and asks staff to choose credit or debit; they are saved only with a card method, because the database rejects them otherwise. OCR text is never stored or logged.
     - **Archive:** filters by payment method, card brand and card last 4.
     - Types in `web/src/lib/types.ts`, and unit tests for the prefill parser on synthetic strings only.
+  - Text limits (2026-12-02, #26): client name and vendor inputs have `maxLength` 200 and are trimmed before saving; an empty client name sends no insert; a blank vendor is sent as null, never `''`; a `23514` error shows a constant plain message that never repeats the typed value or PostgREST's `details`.
+  - Edit conflict (2026-12-02, #27): `saveDraft` filters on `id`, `status = 'draft'` and the loaded `updated_at`. When no row is updated, staff see "This was changed somewhere else. Reload to see the latest." and keep what they typed. After a save the page holds the returned row. Checked in the client only, so it guards against accidents, not a hostile client.
+  - Auto-crop (2026-12-02, #23): when a photo is added, the app finds the receipt in a small in-memory copy. The box limits the area OCR reads only; the uploaded photo stays whole unless staff crop by hand, and a manual crop applies to both. When detection is unsure, fails or takes over 10 s, OCR reads the whole photo.
+  - Help (2026-12-02, #24): `/help` opens without signing in. It makes no table queries, shows no firm data, and has no names, email addresses, phone numbers or URLs.
 - **owner:**
   - The hosted project's auth settings in the dashboard: sign-ups off, anonymous sign-ins off, OAuth off, TOTP on with at most 1 factor per user, secure password change off, require current password on, minimum password length 12, GraphQL off. The Supabase AI assistant and any data sharing with AI providers off in the organization settings.
   - Onboarding staff in the order above; resetting lost factors and passwords; offboarding; fixing or removing confirmed receipts in the dashboard when needed.
   - Applying migrations to `crinkl-pilot` from `main` after merge.
   - Dependencies, `supabase/config.toml`, `web/public/_headers`, the Cloudflare Pages project.
+  - The steps for all of the above are in [docs/runbook.md](../runbook.md).

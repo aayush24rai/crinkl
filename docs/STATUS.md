@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-03 (HEIC in Chrome and Edge, #33 in review). Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-03 (owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook). Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -14,12 +14,41 @@ This is the single place to answer "where are we, and what's next?" Details live
   - The pilot web app (#11): sign-in with TOTP, first login, clients, capture, OCR prefill, review, and the archive.
   - The Safari photo fix (#12): photos upload in Safari and on iPhones, including HEIC.
   - Payment fields (#16, #15): method, card brand and card last 4 on receipts. #16 is the migration (columns, checks, backfill of confirmed rows to `unknown`, index, grants) and 47 pgTAP tests; #15 is the review screen, OCR prefill, in-memory card hints and archive filters.
-  - PaddleOCR (owner, PR pending, [spec](tasks/2026-12-02-web-paddle-ocr.md), [ADR 0016](decisions/0016-browser-ocr-paddleocr.md)): receipt OCR moves to PP-OCRv5 mobile on onnxruntime-web, in a worker, with self-hosted hash-checked models and recalibrated cut-offs (empty below 60, marked below 95).
-  - HEIC in Chrome and Edge (owner, #33 in review, [spec](tasks/2026-12-03-web-heic-chromium.md), [ADR 0017](decisions/0017-browser-heic-decoder.md)): a HEIC that the browser can't decode is converted on selection by libheif-js 1.23.5 in a same-origin worker, to an in-memory PNG; the upload is still the clean JPEG from `processPhoto`. Safari and non-HEIC photos never load the decoder.
-  - OCR parser fixes (web lane, PR pending, [spec](tasks/2026-12-01-web-ocr-parser-fixes.md)): a cut-short `AMERICAN EXPRES`, damaged `Total` labels, subtotal-only receipts (subtotal + tax, marked, else empty), dates that start mid-word (dropped after `{ } ] !`, marked after `[ |`), vendor scored by median word confidence, and a guarded "$ read as 5" fix.
-- **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date). The payment-fields migration (#16) was applied by hand on 2026-12-01.
-- **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout.
+  - Better receipt reading (#18, [spec](tasks/2026-12-01-web-ocr-quality.md)): a full-resolution OCR copy in memory, word confidence with "Check this" marks, total and date fixes, and the card rules (last 4 right after a brand; Amex means credit card when no other method word is on the receipt).
+  - OCR parser fixes (#22, [spec](tasks/2026-12-01-web-ocr-parser-fixes.md)): a cut-short `AMERICAN EXPRES`, damaged `Total` labels, subtotal-only receipts, dates that start mid-word, vendor by median word confidence, and a guarded "$ read as 5" fix.
+  - Auto-crop (#23, [spec](tasks/2026-12-02-web-auto-crop.md)): the app finds the receipt in the photo, and OCR reads only that area. The stored photo stays whole unless staff crop by hand.
+  - Help page (#24, [spec](tasks/2026-12-02-web-help-page.md)): `/help`, open without signing in, linked from the nav and the sign-in screen. No names or contact details.
+  - Text limits (#25, [spec](tasks/2026-12-02-api-text-limits.md)) and form limits (#26, [spec](tasks/2026-12-02-web-form-limits.md)): firm and client names need a non-whitespace character and at most 200 characters; vendor at most 200. The forms trim, cap at 200, and show a plain message for a check-constraint error.
+  - Edit conflict (#27, [spec](tasks/2026-12-02-web-edit-conflict.md)): a receipt save sends the loaded `updated_at`, so the second of two edits fails with "This was changed somewhere else" instead of overwriting.
+  - Blank vendor (#28, [spec](tasks/2026-12-02-api-empty-vendor.md)): an empty or whitespace-only vendor becomes null, and the database now rejects it.
+  - PaddleOCR (#29, [spec](tasks/2026-12-02-web-paddle-ocr.md), [ADR 0016](decisions/0016-browser-ocr-paddleocr.md)): receipt OCR on PP-OCRv5 mobile with onnxruntime-web, in a worker, with self-hosted hash-checked models; fields below 60 are left empty and below 95 marked.
+  - CSV export (#31, [spec](tasks/2026-12-03-web-csv-export.md)): Download CSV of the confirmed receipts matching the archive filters, with formula-injection guards.
+  - Vendor pick (#32, [spec](tasks/2026-12-02-web-vendor-pick.md)): the vendor comes from line size and position; order, ID and address lines are skipped; a store website on the receipt wins.
+  - HEIC in Chrome and Edge (#33, [spec](tasks/2026-12-03-web-heic-chromium.md), [ADR 0017](decisions/0017-browser-heic-decoder.md)): a HEIC the browser can't decode is converted by libheif-js 1.23.5 in a same-origin worker, to an in-memory PNG. The upload is still the clean JPEG from `processPhoto`.
+- **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date). The payment-fields migration (#16) was applied by hand on 2026-12-01, and the text-limits (#25) and blank-vendor (#28) migrations on 2026-12-02, after #26's web build was live. The project is in us-east-2 (Ohio), with an ICU `en_US.UTF-8` database locale. Routine ops are in the [runbook](runbook.md).
+- **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout (#17). Since 2026-12-02, `web` is a required check on `main`, and Cloudflare preview builds are off ([manual-config.md](manual-config.md)).
 - **Current goal:** a managed-services **pilot** for the firm by Tue 2026-12-01, decided 2026-11-29 ([journal](journal/2026-11-29.md)). The stack is [ADR 0015](decisions/0015-pilot-stack.md) (#8). The data and RLS contract is [docs/tasks/2026-11-29-pilot-contracts.md](tasks/2026-11-29-pilot-contracts.md) (#9).
+
+## Release 1 done
+
+Release 1 is the capture product: everything built for the pilot, plus what the firm needs to rely on it day to day ([roadmap](roadmap.md#releases)). Release 2 is statements and matching. Tick an item only once it is verified.
+
+- [x] Sign-in with TOTP, first login, clients, capture, review and archive (#11)
+- [x] Deployed on Cloudflare Pages (#9, #11), migrations applied to `crinkl-pilot` (#10, #16, #25, #28; 2026-11-29 to 2026-12-02)
+- [x] Photos from Safari and iPhones (#12), and HEIC in Chrome and Edge (#33)
+- [x] Payment fields (#16, #15)
+- [x] OCR prefill: better reading (#18), parser fixes (#22), auto-crop (#23), PaddleOCR (#29), vendor pick (#32)
+- [x] Text limits and blank vendor (#25, #26, #28)
+- [x] Edit conflict on receipts (#27)
+- [x] Help page (#24)
+- [x] CSV export (#31)
+- [ ] Backups (the mechanism needs an ADR; until then the firm keeps the paper receipts)
+- [ ] Keep-alive, so the free-plan project doesn't pause after 1 week inactive
+- [ ] Ops runbook ([runbook.md](runbook.md), owner docs batch; tick after merge)
+- [ ] Storage watch against the free-plan limits
+- [ ] Licenses page, plus the "Most Compatible" tip on the help page
+- [ ] No-walkthrough usability test (synthetic or printed receipts only)
+- [ ] Onboard the firm with witnessed TOTP enrollment ([runbook](runbook.md#adding-staff))
 
 ## Merged PRs
 
@@ -40,6 +69,20 @@ This is the single place to answer "where are we, and what's next?" Details live
 | crinkl #14 | Owner docs: contract amendments for #10 and payment fields, hosted setup, follow-ups |
 | crinkl #16 | Payment fields (api): migration, checks, backfill, index, grants, pgTAP tests |
 | crinkl #15 | Payment fields (web): review screen, OCR prefill, archive filters |
+| crinkl #17 | CI: Playwright container and timeout, Dependabot version updates, docs for #15 and #16 |
+| crinkl #18 | Better receipt reading: full-resolution OCR copy, word confidence, total, card and date fixes |
+| crinkl #21 | STATUS and journal: OCR diagnostic and parser fixes |
+| crinkl #22 | OCR parser fixes: damaged labels, subtotal + tax, $ read as 5, dates, vendor median |
+| crinkl #23 | Auto-crop: find the receipt and OCR only that area |
+| crinkl #24 | In-app Help page |
+| crinkl #25 | Text length limits on firm and client names and receipt vendor (api) |
+| crinkl #26 | Web form limits: plain message for check-constraint errors, tests for name and vendor limits |
+| crinkl #27 | Edit-conflict check on receipt save and confirm |
+| crinkl #28 | Reject empty and whitespace-only receipt vendors (api) |
+| crinkl #29 | OCR: switch from Tesseract.js to PaddleOCR (PP-OCRv5 mobile, ADR 0016) |
+| crinkl #31 | Download CSV of confirmed archive receipts |
+| crinkl #32 | OCR: vendor from line size and position, skip ID and detail lines |
+| crinkl #33 | HEIC in Chrome and Edge with libheif-js in a same-origin worker (ADR 0017) |
 | agent-setup #1 | Commit and PR attribution off; incremental reviewers |
 
 ## Next steps, in order
@@ -59,8 +102,10 @@ This is the single place to answer "where are we, and what's next?" Details live
    - **api** first: the migration (columns, checks, backfill of confirmed rows to `unknown`, index, grants) and pgTAP tests. The owner applies it to `crinkl-pilot` after merge.
    - **web** in parallel, once the api lane has started, against the contract's hand-written types: review-screen fields, OCR prefill of method, brand and last 4, archive filters.
    - ✅ #16 and #15 merged; the migration applied to `crinkl-pilot` on 2026-12-01.
-   - **Next, web lane:** the two prefill rules added to the contract on 2026-12-01 (last 4 right after a brand name; `AMEX` or `AMERICAN EXPRESS` → `credit_card` unless `DEBIT`), with synthetic unit tests.
-10. **Onboard the firm** with witnessed TOTP enrollment (staff onboarding in the [pilot contract](tasks/2026-11-29-pilot-contracts.md)).
+   - ✅ The two prefill rules added to the contract on 2026-12-01 were built in #18 (Amex with `DEBIT` leaves the method null).
+10. ✅ **OCR and pilot hardening** (#18 to #33): see Where things stand.
+11. **Next, web lane:** the licenses page and the "Most Compatible" tip (one PR, see HEIC follow-ups).
+12. **Finish Release 1:** the open items in [Release 1 done](#release-1-done), ending with onboarding the firm ([runbook](runbook.md#adding-staff)).
 
 ## Pilot scope
 
@@ -96,18 +141,28 @@ This is the single place to answer "where are we, and what's next?" Details live
 - **Bot token:** renew crinkl-bot's token by 2026-12-27.
 - **typescript-eslint:** bump `web/` from 8.72.2 to 8.74.0 or later once 8.74.0 is 14 days old. It fixes a moderate `minimatch` advisory in this dev-only lint tool (accepted for now; it reads only our own config).
 - **MVP backlog from the pilot** (details in the [roadmap](roadmap.md)):
-  - ~~HEIC in Chromium desktop browsers~~: done in #33 ([ADR 0017](decisions/0017-browser-heic-decoder.md)), pending merge.
+  - ~~HEIC in Chromium desktop browsers~~: done in #33 ([ADR 0017](decisions/0017-browser-heic-decoder.md)).
   - OCR date misreads: collect synthetic examples for the eval harness.
   - A per-client card list for matching (MVP).
   - Per-person staff accounts through plus-addressing on the firm's one work email, never a shared account; up to 5 staff at once.
-  - Edit-conflict protection when two staff edit the same receipt (an optimistic check on `updated_at`).
+  - ~~Edit-conflict protection when two staff edit the same receipt~~: done for receipts in #27. Client rename has no `updated_at` and no rename screen; not needed for the pilot.
 - **HEIC follow-ups** (from #33, [ADR 0017](decisions/0017-browser-heic-decoder.md)):
   - **Next, one web PR (owner decision 2026-12-03):** a licenses page that serves the third-party license texts and notices the app ships (libheif-js / libheif / libde265 LGPL-3.0, onnxruntime-web MIT, the PP-OCR models' Apache-2.0, and the rest of the bundle), plus a one-line "Most Compatible" tip back on the help page, for browsers without HEIC support such as Firefox.
   - Measure HEIC decode time and memory on real iPhone photos in Chrome and Edge. The 0.3 s measured in e2e was on a flat synthetic image.
   - HEVC patent exposure is noted in ADR 0017; review it before any commercial deployment.
   - Keep `libheif-js` current with libheif security releases (14-day rule).
 - **npm audit (web, dev tooling, before #33):** `cross-spawn` (critical, Windows batch-file injection) and `minimatch` (moderate, see typescript-eslint above). Check whether Dependabot's alert covers `cross-spawn` and bump it.
-- **#10 known gaps** (2026-11-29 journal): the confirm/delete race, signed-URL expiry enforced only by the client, no text length limits. The delete-marker test goes in the api lane's payment-fields PR.
+- **#10 known gaps** (2026-11-29 journal): the confirm/delete race, and signed-URL expiry enforced only by the client. Text limits are done (#25), and the delete-marker test came with #16.
+- **Backups:** ADR 0015 and the brief said "no backups". Release 1 now includes them (owner, 2026-12-03; the brief is updated). Choose the mechanism in a new ADR, then add a note to ADR 0015.
+- **From #24 (Help):** `Verify`, `Waiting` and `ReceiptPage` still say "the owner", and `/verify` (where a user who lost their phone lands) has no Help link.
+- **From #25 and #28 (text checks):**
+  - A name or vendor made only of zero-width spaces (U+200B) passes the checks. Only possible inside a firm; possibly reject invisible and format characters.
+  - A rejected statement is logged with its literal values (`log_min_error_statement`), and a `23514` error's DETAIL line holds the whole row. Decide with the #16 log item below: lower log verbosity or accept the risk.
+- **From #27 (edit conflict):** the check runs only in the client; `deleteDraft` and the OCR prefill update have no version check.
+- **From #31 (CSV export):** record the hosted API max-rows setting in manual-config (the export is correct for any cap). Known limits: the file is unencrypted on the user's computer; formulas after leading whitespace or a full-width `＝` aren't escaped; offset paging can skip or repeat a row if a receipt is confirmed during an export of more than 1000 rows.
+- **From #32 (vendor pick):** `Store #1234` becomes the candidate `Store` (a short label-word list needs owner approval). Add the two receipts behind failures A and B to the private `truth.json` so `--vendor-reasons` counts them.
+- **From #23 (auto-crop):** bright backgrounds, tilted receipts and folds near an end give a box that is too big or cut; the timeout doesn't cancel a stuck decode; the wait per photo on a real iPhone isn't measured.
+- **From #29 (owner checks after merge):** `curl -sI` on a `/models/*.onnx` file shows the `Cache-Control` header (see the [runbook](runbook.md#post-deploy-header-checks)), and a real-iPhone OCR timing goes in the journal.
 
 ## Where things live
 
@@ -119,4 +174,5 @@ This is the single place to answer "where are we, and what's next?" Details live
 | Task specs and their verification evidence | [tasks/](tasks/) |
 | What happened each working day, findings, lessons | [journal/](journal/) |
 | Settings that live outside the repo | [manual-config.md](manual-config.md) |
+| Owner ops: staff, resets, deletions, migrations, deploy checks | [runbook.md](runbook.md) |
 | Agent and repo rules | [../CLAUDE.md](../CLAUDE.md) |

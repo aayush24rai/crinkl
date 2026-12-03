@@ -18,7 +18,7 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
   - CodeQL: default setup on.
 - **Ruleset `main`** (id 28280822, active, targets the default branch):
   - Pull request required: 1 approval, code-owner review, dismiss stale approvals, approval of the most recent reviewable push.
-  - Required status checks `checks`, `data-files`, `gitleaks`, `lane-scope`, each pinned to the GitHub Actions app (integration_id 15368). Verified 2026-11-29 via the API.
+  - Required status checks `checks`, `data-files`, `gitleaks`, `lane-scope` and `web`, each pinned to the GitHub Actions app (integration_id 15368). The first four verified 2026-11-29 via the API; `web` added by the owner on 2026-12-02, and all five verified 2026-12-03 via the API.
   - Block force pushes; restrict deletions.
   - Bypass: the Repository admin role, pull-request mode only.
 - **Ruleset `tags`** (active, targets all tags):
@@ -48,7 +48,8 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 ## Supabase (pilot, ADR 0015)
 
 - **Organization:** `crinkl`, Free plan.
-- **Project:** `crinkl-pilot`, region in the Americas.
+- **Project:** `crinkl-pilot`, region us-east-2 (East US, Ohio). Postgres 17.
+- **Database locale:** ICU, `en_US.UTF-8`, checked by the owner on 2026-12-02 (`datlocprovider`, `datcollate` and `datlocale` in `pg_database`). It decides what `[[:space:]]` matches in the text checks (#25, #28), and matches the local stack. The check is in the [runbook](runbook.md#applying-migrations).
 - **Authentication:** public sign-ups disabled (invite-only).
 - **Data API:** on.
 - **Automatic grants** on new tables: off. Migrations grant access explicitly.
@@ -63,12 +64,13 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
   - GraphQL: off.
   - Organization settings: the Supabase AI assistant and data sharing with AI providers off.
   - Email: "Secure email change" on, so an email change needs confirmation from both addresses (and never completes, since the pilot sends no email). Confirmed 2026-12-01.
-- **Migrations:** the #10 migration (`supabase/migrations/20261129120000_pilot_schema.sql`) was applied by hand in the hosted SQL Editor on 2026-11-29, after checking that the hosted storage schema has `storage.objects.archived_at`, `storage.objects.is_delete_marker` and `storage.buckets.versioning_status`. The payment-fields migration from #16 (`supabase/migrations/20261201120000_payment_fields.sql`) was applied by hand in the hosted SQL Editor on 2026-12-01.
+- **Migrations:** the #10 migration (`supabase/migrations/20261129120000_pilot_schema.sql`) was applied by hand in the hosted SQL Editor on 2026-11-29, after checking that the hosted storage schema has `storage.objects.archived_at`, `storage.objects.is_delete_marker` and `storage.buckets.versioning_status`. The payment-fields migration from #16 (`supabase/migrations/20261201120000_payment_fields.sql`) was applied by hand in the hosted SQL Editor on 2026-12-01. The text-limits migration from #25 (`supabase/migrations/20261202120000_text_limits.sql`) and the blank-vendor migration from #28 (`supabase/migrations/20261202130000_vendor_not_blank.sql`) were applied by hand in the hosted SQL Editor on 2026-12-02, in that order, the second after #26's web build was live. Hand-applied migrations aren't recorded in `supabase_migrations.schema_migrations` on the hosted project. The steps are in the [runbook](runbook.md#applying-migrations).
 - **Staff accounts:** the owner creates them in the dashboard with a temporary password, marked confirmed. The pilot sends no auth emails (ADR 0015 note, 2026-11-29). The `firm_members` row is added only after the owner witnesses the TOTP enrollment and sees exactly one factor; the steps are in `docs/tasks/2026-11-29-pilot-contracts.md`.
 - The private storage bucket is created by the api lane's migration, applied by the owner.
 
 ## Cloudflare Pages (pilot, ADR 0015)
 
 - **Project:** `crinkl`, free plan. Build root `web/`.
-- **Production URL:** `crinkl.pages.dev`.
+- **Production URL:** `crinkl.pages.dev`. Production deploys from `main` on every merge _(verify)_.
+- **Preview builds:** disabled by the owner on 2026-12-02, so branches and PRs get no preview deployment.
 - **Environment:** the only key is the Supabase publishable (anon) key. Never the service-role key or the database password.
