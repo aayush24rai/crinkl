@@ -33,6 +33,13 @@ describe('help page', () => {
     expect(screen.queryByText(/Most Compatible/)).toBeNull();
   });
 
+  test('it says to check the photo itself before confirming', async () => {
+    renderWith(fakeSupabase(), '/help');
+    await screen.findByRole('heading', { level: 1, name: 'Help' });
+    expect(screen.getByText(/It must show the whole receipt, and every number must be readable/)).toBeTruthy();
+    expect(screen.getByText(/Keep cards and other papers out of the photo/)).toBeTruthy();
+  });
+
   test('the nav links to it', async () => {
     renderWith(fakeSupabase(), '/clients');
     await screen.findByRole('heading', { level: 1, name: 'Clients' });

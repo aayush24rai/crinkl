@@ -1,8 +1,6 @@
 // Pure image math, kept apart from the canvas code so it runs in unit tests.
 
-export const MAX_SIDE = 1600;
-
-export function fitSize(width: number, height: number, maxSide = MAX_SIDE) {
+export function fitSize(width: number, height: number, maxSide: number) {
   const scale = Math.min(1, maxSide / Math.max(width, height));
   return {
     width: Math.max(1, Math.round(width * scale)),
@@ -50,13 +48,33 @@ export const MAX_PIXELS = 4096 * 4096;
 // The size to decode the whole upright photo at: small enough that the cropped part
 // comes out at no more than `maxSide` px and the whole image stays within MAX_PIXELS.
 // The OCR copy passes Infinity: as many pixels as the limit allows.
-export function decodeSize(width: number, height: number, crop: CropBox, maxSide = MAX_SIDE) {
+export function decodeSize(width: number, height: number, crop: CropBox, maxSide: number) {
   const rect = cropToRect(crop, width, height);
   const scale = Math.min(1, maxSide / Math.max(rect.width, rect.height), Math.sqrt(MAX_PIXELS / (width * height)));
   // The epsilon stops float error turning an exact 1600 into 1599; it can't push the
   // area over MAX_PIXELS, because it only rounds up values within 1e-6 of an integer.
   const size = (v: number) => Math.max(1, Math.floor(v * scale + 1e-6));
   return { width: size(width), height: size(height) };
+}
+
+// The stored photo's size is set by the receipt's print density, so every digit stays
+// readable (Rev. Proc. 97-22). The target is 8 px per mm on an assumed 80 mm wide
+// thermal receipt: the receipt's short side comes out at RECEIPT_SIDE px or more.
+export const RECEIPT_SIDE = 640;
+// Never smaller than the stored photo was before density sizing.
+export const MIN_STORED_SIDE = 1600;
+export const MAX_STORED_SIDE = 4000;
+
+// The long side, in px, for the stored part (`crop`) of a width x height photo, judged
+// on the receipt `region`. With no region, or a region that is the whole photo, the
+// density can't be judged and the cap is used. decodeSize then keeps it within the
+// photo's own size and MAX_PIXELS.
+export function storedLongSide(width: number, height: number, crop: CropBox, region: CropBox | null) {
+  if (!region || isFullCrop(region)) return MAX_STORED_SIDE;
+  const stored = cropToRect(crop, width, height);
+  const receipt = cropToRect(region, width, height);
+  const needed = (RECEIPT_SIDE * Math.max(stored.width, stored.height)) / Math.min(receipt.width, receipt.height);
+  return Math.min(MAX_STORED_SIDE, Math.max(MIN_STORED_SIDE, needed));
 }
 
 // Turns RGBA pixels into grayscale in place, then stretches contrast so the 2nd

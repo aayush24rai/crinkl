@@ -44,6 +44,11 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
     await expect(page.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await method.selectOption('cash');
   }
+  // Staff check the stored photo itself before confirming.
+  const confirm = page.getByRole('button', { name: 'Confirm' });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel('The photo shows the whole receipt and every number is readable.').check();
+  await expect(confirm).toBeEnabled();
   await screenshot('3-review.png');
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Confirm' }).click();

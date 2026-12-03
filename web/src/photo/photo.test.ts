@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isCleanJpeg, isHeif, isJpeg, stripMetadata } from './jpeg';
+import type { CropBox } from './math';
 import {
   cropToRect,
   decodeSize,
@@ -8,23 +9,26 @@ import {
   grayscaleWithContrast,
   isFullCrop,
   MAX_PIXELS,
-  MAX_SIDE,
+  MAX_STORED_SIDE,
   MIN_CROP,
+  MIN_STORED_SIDE,
   moveCorner,
+  RECEIPT_SIDE,
+  storedLongSide,
 } from './math';
 
 describe('fitSize', () => {
-  test('shrinks the long side to 1600 and keeps the aspect ratio', () => {
-    expect(fitSize(4032, 3024)).toEqual({ width: 1600, height: 1200 });
-    expect(fitSize(3000, 6000)).toEqual({ width: 800, height: 1600 });
+  test('shrinks the long side to the limit and keeps the aspect ratio', () => {
+    expect(fitSize(4032, 3024, 1600)).toEqual({ width: 1600, height: 1200 });
+    expect(fitSize(3000, 6000, 1600)).toEqual({ width: 800, height: 1600 });
   });
   test('never enlarges', () => {
-    expect(fitSize(800, 600)).toEqual({ width: 800, height: 600 });
+    expect(fitSize(800, 600, 1600)).toEqual({ width: 800, height: 600 });
   });
   test('stays within the limit for any size', () => {
     for (const [w, h] of [[1601, 1], [9999, 7777], [1, 50000]] as const) {
-      const s = fitSize(w, h);
-      expect(Math.max(s.width, s.height)).toBeLessThanOrEqual(MAX_SIDE);
+      const s = fitSize(w, h, 256);
+      expect(Math.max(s.width, s.height)).toBeLessThanOrEqual(256);
       expect(Math.min(s.width, s.height)).toBeGreaterThanOrEqual(1);
     }
   });
@@ -179,29 +183,87 @@ describe('OCR copy size', () => {
   });
 });
 
-describe('decodeSize', () => {
-  test('an iPhone photo is decoded small enough for the 1600 px output and within the pixel limit', () => {
-    const size = decodeSize(8064, 6048, FULL_CROP);
-    expect(size).toEqual({ width: 1600, height: 1200 });
+// The stored photo's size, as processPhoto computes it.
+const stored = (w: number, h: number, crop: CropBox, region: CropBox | null) =>
+  decodeSize(w, h, crop, storedLongSide(w, h, crop, region));
+
+describe('storedLongSide', () => {
+  // A 6048 x 8064 portrait photo (an iPhone's 48 MP).
+  const W = 6048;
+  const H = 8064;
+  // A long, narrow receipt: 30% of the width by 90% of the height.
+  const LONG = { left: 0.35, top: 0.05, right: 0.65, bottom: 0.95 };
+  test('a long, narrow receipt asks for RECEIPT_SIDE px across its short side', () => {
+    const side = storedLongSide(W, H, FULL_CROP, LONG);
+    expect(side).toBeCloseTo((RECEIPT_SIDE * H) / cropToRect(LONG, W, H).width, 6);
+    expect(side).toBeLessThan(MAX_STORED_SIDE);
+    expect(side).toBeGreaterThan(MIN_STORED_SIDE);
+  });
+  test('a short receipt that fills the frame keeps the 1600 px floor (never smaller than before)', () => {
+    expect(storedLongSide(W, H, FULL_CROP, { left: 0.02, top: 0.02, right: 0.98, bottom: 0.98 })).toBe(MIN_STORED_SIDE);
+  });
+  test('a receipt that would need more than the cap gets the cap', () => {
+    expect(storedLongSide(W, H, FULL_CROP, { left: 0.45, top: 0, right: 0.55, bottom: 1 })).toBe(MAX_STORED_SIDE);
+  });
+  test('with no region, or a region of the whole photo, density cannot be judged: the cap', () => {
+    expect(storedLongSide(W, H, FULL_CROP, null)).toBe(MAX_STORED_SIDE);
+    expect(storedLongSide(W, H, FULL_CROP, FULL_CROP)).toBe(MAX_STORED_SIDE);
+  });
+  test('a sideways receipt is judged on its short side', () => {
+    const upright = storedLongSide(W, H, FULL_CROP, LONG);
+    const sideways = storedLongSide(H, W, FULL_CROP, { left: 0.05, top: 0.35, right: 0.95, bottom: 0.65 });
+    expect(sideways).toBeCloseTo(upright, 6);
+  });
+  test('a manual crop is both what is stored and the region', () => {
+    const crop = { left: 0.35, top: 0, right: 0.65, bottom: 1 };
+    const size = stored(W, H, crop, crop);
+    const rect = cropToRect(crop, size.width, size.height);
+    expect(rect.width).toBeGreaterThanOrEqual(RECEIPT_SIDE - 2);
+    expect(rect.width).toBeLessThanOrEqual(RECEIPT_SIDE + 2);
+  });
+});
+
+describe('stored photo size', () => {
+  test('a long receipt in an iPhone photo comes out at about 8 px per mm across it', () => {
+    const region = { left: 0.35, top: 0.05, right: 0.65, bottom: 0.95 };
+    const size = stored(6048, 8064, FULL_CROP, region);
+    const receipt = cropToRect(region, size.width, size.height);
+    expect(Math.min(receipt.width, receipt.height)).toBeGreaterThanOrEqual(RECEIPT_SIDE - 1);
+    expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(MAX_STORED_SIDE);
+  });
+  test('no region gives the 4000 px cap, within the pixel limit', () => {
+    const size = stored(8064, 6048, FULL_CROP, null);
+    expect(size).toEqual({ width: 4000, height: 3000 });
+    expect(size.width * size.height).toBeLessThanOrEqual(MAX_PIXELS);
+  });
+  test('a short frame-filling receipt is stored as before, at 1600 px', () => {
+    expect(stored(8064, 6048, FULL_CROP, { left: 0.02, top: 0.02, right: 0.98, bottom: 0.98 })).toEqual({ width: 1600, height: 1200 });
   });
   test('a tight crop keeps more pixels but never more than the limit', () => {
-    const size = decodeSize(8064, 6048, { left: 0.4, top: 0.4, right: 0.5, bottom: 0.5 });
+    const crop = { left: 0.4, top: 0.4, right: 0.5, bottom: 0.5 };
+    const size = stored(8064, 6048, crop, crop);
     expect(size.width * size.height).toBeLessThanOrEqual(MAX_PIXELS);
     expect(size.width / size.height).toBeCloseTo(8064 / 6048, 2);
     expect(size.width).toBeGreaterThan(1600);
   });
   test('the long side comes out at exactly 1600, not 1599 from float error', () => {
-    for (const w of [2156, 2178, 2239]) expect(decodeSize(w, 1000, FULL_CROP).width).toBe(1600);
+    for (const w of [2156, 2178, 2239]) expect(decodeSize(w, 1000, FULL_CROP, MIN_STORED_SIDE).width).toBe(1600);
   });
-  test('a small photo is decoded at full size', () => {
-    expect(decodeSize(900, 1200, FULL_CROP)).toEqual({ width: 900, height: 1200 });
+  test('a small photo is never enlarged', () => {
+    expect(stored(900, 1200, FULL_CROP, null)).toEqual({ width: 900, height: 1200 });
+    expect(stored(900, 1200, FULL_CROP, { left: 0.45, top: 0, right: 0.55, bottom: 1 })).toEqual({ width: 900, height: 1200 });
   });
-  test('stays within the limit for any size and crop', () => {
-    for (const [w, h] of [[8064, 6048], [6048, 8064], [12000, 9000], [50000, 1], [1, 1]] as const) {
-      for (const crop of [FULL_CROP, { left: 0, top: 0, right: 0.05, bottom: 0.05 }]) {
-        const s = decodeSize(w, h, crop);
-        expect(s.width * s.height).toBeLessThanOrEqual(MAX_PIXELS);
-        expect(Math.min(s.width, s.height)).toBeGreaterThanOrEqual(1);
+  test('stays within the limits for any size, crop and region', () => {
+    const boxes = [FULL_CROP, { left: 0, top: 0, right: 0.05, bottom: 0.05 }, { left: 0.45, top: 0, right: 0.55, bottom: 1 }];
+    for (const [w, h] of [[8064, 6048], [6048, 8064], [12000, 9000], [50000, 1], [1, 1], [4000, 30000]] as const) {
+      for (const crop of boxes) {
+        for (const region of [null, ...boxes]) {
+          const s = stored(w, h, crop, region);
+          expect(s.width * s.height).toBeLessThanOrEqual(MAX_PIXELS);
+          expect(Math.min(s.width, s.height)).toBeGreaterThanOrEqual(1);
+          const rect = cropToRect(crop, s.width, s.height);
+          expect(Math.max(rect.width, rect.height)).toBeLessThanOrEqual(MAX_STORED_SIDE + 1);
+        }
       }
     }
   });

@@ -135,6 +135,9 @@ function DraftForm({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Staff check the stored photo itself before confirming (Rev. Proc. 97-22 asks that
+  // every letter and digit be readable). Unticked on every visit; not stored.
+  const [photoChecked, setPhotoChecked] = useState(false);
 
   async function save(confirm: boolean) {
     const totalCents = parseDollars(total);
@@ -313,7 +316,14 @@ function DraftForm({
           )}
         </>
       )}
+      {photoOk && (
+        <label className="check">
+          <input type="checkbox" checked={photoChecked} onChange={(e) => setPhotoChecked(e.target.checked)} />
+          The photo shows the whole receipt and every number is readable.
+        </label>
+      )}
       {photoOk && !method && <p className="hint">Choose a payment method to confirm.</p>}
+      {photoOk && !photoChecked && <p className="hint">Check the photo to confirm. If it is unreadable, delete this receipt and take the photo again.</p>}
       <ErrorMessage message={error} />
       {notice && (
         <p className="success" role="status">
@@ -323,7 +333,7 @@ function DraftForm({
       <div className="actions">
         {photoOk && (
           <>
-            <button type="button" className="primary" disabled={busy || !method} onClick={() => void save(true)}>
+            <button type="button" className="primary" disabled={busy || !method || !photoChecked} onClick={() => void save(true)}>
               Confirm
             </button>
             <button type="button" disabled={busy} onClick={() => void save(false)}>

@@ -20,8 +20,9 @@ type Item = {
   previewUrl: string;
   // Set only when staff crop by hand; it applies to the stored photo and to OCR.
   crop: CropBox | null;
-  // The receipt found in the photo, if any. OCR reads only this part; the stored
-  // photo stays whole. A manual crop replaces it.
+  // The receipt found in the photo, if any. OCR reads only this part, and the stored
+  // photo's size is judged on it, but the stored photo stays whole. A manual crop
+  // replaces it.
   readArea: CropBox | null;
   status: Status;
   message?: string;
@@ -169,7 +170,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
       const result = await captureReceipt(
         {
           supabase,
-          prepare: () => services.process(file, item.crop ?? FULL_CROP),
+          prepare: () => services.process(file, item.crop ?? FULL_CROP, item.crop ?? item.readArea),
           ocr: () => services.ocr(file, item.crop ?? item.readArea ?? FULL_CROP),
           onStep: (step) => update(item.key, { status: step, message: undefined }),
         },

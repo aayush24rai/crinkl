@@ -46,7 +46,7 @@ for (const mode of MODES) {
       await wrapCreateImageBitmap(page, mode);
     });
 
-    test('an 8064 x 6048 photo uploads at 1600 px with no Exif', async ({ page, context }, testInfo) => {
+    test('an 8064 x 6048 photo with no receipt found uploads at the 4000 px cap with no Exif', async ({ page, context }, testInfo) => {
       test.setTimeout(120_000);
       const state = await mockSupabase(context);
       await signIn(page);
@@ -61,14 +61,16 @@ for (const mode of MODES) {
       await ocrStarted;
       await page.screenshot({ path: testInfo.outputPath('large-photo.png') });
       const { file } = state.uploads[0]!;
-      expect(jpegSize(file)).toEqual({ width: 1600, height: 1200 });
+      // The paper fills the frame, so no receipt is found and the density can't be
+      // judged: the stored photo gets the 4000 px cap.
+      expect(jpegSize(file)).toEqual({ width: 4000, height: 3000 });
       expect(file.indexOf(EXIF_HEADER), 'no Exif segment in the upload').toBe(-1);
       // Which decode path ran: the bitmaps the app got back. The first is the small
       // copy used to find the receipt (256 px); the second is the stored photo; the
       // third is the OCR copy (memory only), as large as iOS Safari's 4096 x 4096
       // canvas limit allows. It is decoded even though OCR then fails here.
       const expected = {
-        resize: [{ width: 256, height: 192 }, { width: 1600, height: 1200 }, { width: 4729, height: 3547 }],
+        resize: [{ width: 256, height: 192 }, { width: 4000, height: 3000 }, { width: 4729, height: 3547 }],
         'wrong-size': [{ width: 100, height: 75 }, { width: 100, height: 75 }, { width: 100, height: 75 }],
         reject: [],
       };
