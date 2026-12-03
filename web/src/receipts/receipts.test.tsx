@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CapturePage, DETECT_TIMEOUT_MS, type CaptureServices } from '../capture/CapturePage';
@@ -9,7 +9,15 @@ import type { OcrResult } from '../ocr/parse';
 import { PhotoRejected } from '../photo/process';
 import { CLIENT_ID, draftReceipt, FIRM_ID, fakeSupabase, type Op } from '../test/fakeSupabase';
 import { renderWith } from '../test/render';
-import { captureReceipt, deleteDraft, signedUrl, signedUrls, storagePath } from './api';
+import {
+  captureReceipt,
+  CHANGED_ELSEWHERE_MESSAGE,
+  deleteDraft,
+  saveDraft,
+  signedUrl,
+  signedUrls,
+  storagePath,
+} from './api';
 import { cardHint, rememberCardHint } from './cardHints';
 import { checkMarks, rememberCheckMarks } from './checkMarks';
 
@@ -436,6 +444,90 @@ describe('review page', () => {
     expect(await screen.findByText('Credit card')).toBeTruthy();
     expect(screen.getByText('Mastercard')).toBeTruthy();
     expect(screen.getByText('5555')).toBeTruthy();
+  });
+});
+
+describe('edit conflicts', () => {
+  // A one-row receipts table: an update applies only if every eq filter matches
+  // the row, then moves updated_at like the database trigger.
+  function versionedDraft() {
+    let row = draftReceipt({ updated_at: '2026-11-20T00:00:00.123456+00:00' }) as Receipt;
+    let version = 0;
+    const fake = fakeSupabase({}, {
+      receipts: (ops) => {
+        const update = ops.find((o) => o.op === 'update');
+        if (!update) return { data: row, error: null };
+        const eqs = ops.filter((o) => o.op === 'eq');
+        if (!eqs.every((o) => row[o.args[0] as keyof Receipt] === o.args[1])) return { data: [], error: null };
+        version += 1;
+        row = { ...row, ...(update.args[0] as object), updated_at: `2026-11-20T00:00:00.${String(version).padStart(6, '0')}+00:00` };
+        return { data: [row], error: null };
+      },
+      clients: () => ({ data: { name: 'Sample Client' }, error: null }),
+    });
+    // The eq filters of each update, in order.
+    const sentFilters = () =>
+      fake.queries.filter((q) => isWrite(q.ops, 'update')).map((q) => q.ops.filter((o) => o.op === 'eq').map((o) => o.args));
+    return { fake, loaded: row, current: () => row, sentFilters };
+  }
+
+  test('two saves from the same loaded version: the first applies, the second fails', async () => {
+    const { fake, loaded, current } = versionedDraft();
+    const first = await saveDraft(fake.client, loaded, { ...fields, vendor: 'Sample First' }, false);
+    expect(first.updated_at).not.toBe(loaded.updated_at);
+    await expect(saveDraft(fake.client, loaded, { ...fields, vendor: 'Sample Second' }, true)).rejects.toThrow(
+      CHANGED_ELSEWHERE_MESSAGE,
+    );
+    expect(current()).toMatchObject({ vendor: 'Sample First', status: 'draft' });
+  });
+
+  test('two review pages loaded from the same version: the second save shows the conflict', async () => {
+    const { fake, current } = versionedDraft();
+    const id = current().id;
+    const pageA = within(renderWith(fake, `/receipts/${id}`).container);
+    const pageB = within(renderWith(fake, `/receipts/${id}`).container);
+    fireEvent.change(await pageA.findByLabelText('Vendor'), { target: { value: 'Sample First' } });
+    fireEvent.change(await pageB.findByLabelText('Vendor'), { target: { value: 'Sample Second' } });
+    fireEvent.click(pageA.getByRole('button', { name: 'Save for later' }));
+    expect(await pageA.findByText('Saved. It still needs to be confirmed.')).toBeTruthy();
+    fireEvent.click(pageB.getByRole('button', { name: 'Save for later' }));
+    expect(await pageB.findByText(CHANGED_ELSEWHERE_MESSAGE)).toBeTruthy();
+    expect(current().vendor).toBe('Sample First');
+  });
+
+  test.each(['Save for later', 'Confirm'])('a conflict on %s shows the message and keeps the typed values', async (button) => {
+    const { fake, loaded, current } = versionedDraft();
+    renderWith(fake, `/receipts/${loaded.id}`);
+    const vendor = (await screen.findByLabelText('Vendor')) as HTMLInputElement;
+    // Another staff member saves the same draft first.
+    await saveDraft(fake.client, loaded, { ...fields, vendor: 'Sample Elsewhere' }, false);
+    fireEvent.change(vendor, { target: { value: 'Sample Typed' } });
+    fireEvent.change(screen.getByLabelText('Total ($)'), { target: { value: '45.67' } });
+    fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(await screen.findByText(CHANGED_ELSEWHERE_MESSAGE)).toBeTruthy();
+    expect(vendor.value).toBe('Sample Typed');
+    expect((screen.getByLabelText('Total ($)') as HTMLInputElement).value).toBe('45.67');
+    expect((screen.getByLabelText('Payment method') as HTMLSelectElement).value).toBe('cash');
+    expect(current()).toMatchObject({ vendor: 'Sample Elsewhere', status: 'draft' });
+  });
+
+  test('Save for later, then Confirm in the same tab: each update filters on id, draft and the latest version', async () => {
+    const { fake, loaded, sentFilters } = versionedDraft();
+    renderWith(fake, `/receipts/${loaded.id}`);
+    fireEvent.change(await screen.findByLabelText('Payment method'), { target: { value: 'cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+    expect(await screen.findByText('Saved. It still needs to be confirmed.')).toBeTruthy();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(await screen.findByText(/Confirmed\. It can't be changed/)).toBeTruthy();
+    const filters = (version: string) => [
+      ['id', loaded.id],
+      ['status', 'draft'],
+      ['updated_at', version],
+    ];
+    expect(sentFilters()).toEqual([filters(loaded.updated_at), filters('2026-11-20T00:00:00.000001+00:00')]);
   });
 });
 
