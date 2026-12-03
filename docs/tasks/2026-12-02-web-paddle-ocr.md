@@ -137,7 +137,7 @@ Done means all of the following:
 **Setup and dependencies**
 - [x] The branch contains #23: `git merge-base --is-ancestor <#23 merge commit> HEAD` exits 0. The branch is `owner/paddle-ocr`. ✅ `git merge-base --is-ancestor 41723d3 HEAD` exits 0; `git branch --show-current` is `owner/paddle-ocr`.
 - [x] onnxruntime-web was added with `npm install --save-exact onnxruntime-web@1.31.1 --before=2026-11-18` (install scripts off, from `web/.npmrc`). ✅ `package.json` has `"onnxruntime-web": "1.31.1"`; the lock resolves onnxruntime-web and onnxruntime-common 1.31.1 (MIT); `web/.npmrc` has `ignore-scripts=true`.
-- [ ] `npm ls --all` output is in the PR. Every newly added package is listed with its version, publish date (all on or before 2026-11-18), license and maintainer, each MIT, ISC, BSD or Apache-2.0. The packages:
+- [x] `npm ls --all` output is in the PR. Every newly added package is listed with its version, publish date (all on or before 2026-11-18), license and maintainer, each MIT, ISC, BSD or Apache-2.0. The packages: ✅ PR #29 lists all 18 packages with version, publish date (2017-01-25 to 2026-10-28), license and npm maintainers.
   - `onnxruntime-common`
   - `flatbuffers`
   - `guid-typescript`
@@ -223,7 +223,7 @@ Done means all of the following:
 - [x] `git diff origin/main --stat` shows no changes to `CapturePage.tsx`, `CropView.tsx`, `receipts/**`, `photo/process.ts`, `photo/detect.ts` or `photo/autoCrop.ts`. ✅ Empty stat for those paths.
 - [x] The stored-photo e2e checks (upload sizes, EXIF stripping) pass unchanged. ✅ `exif` and `large-photo` assertions are unchanged and pass.
 - [x] Every `parse.test.ts` case except the cut-off boundaries passes unchanged. ✅ The diff changes only the boundary tests and the removed `linesFromBlocks` test, and adds the empty case.
-- [ ] No real data:
+- [x] No real data: ✅ No images in the diff; fixtures are seeded synthetic numbers; pre-commit (gitleaks) passed on the staged files; CI `data-files` and `gitleaks` passed on PR #29.
   - The diff adds no images.
   - Fixtures are synthetic numbers only.
   - `uv run pre-commit run --all-files` passes, as does the CI `data-files` job.
@@ -238,7 +238,7 @@ Done means all of the following:
 - [x] ADR 0015 has a dated note pointing to 0016, and the README table has the 0016 row. ✅
 - [x] `web/CLAUDE.md`, the pilot contract (line 163), the brief, the roadmap and STATUS are updated. `.gitignore` and the ESLint ignore name `public/ort`. ✅ for the docs. There is no `public/ort` (D4), so `.gitignore` and the ESLint ignores just drop `public/tesseract`.
 - [x] `reviewer` and `security-reviewer` run once, after all edits. Their findings are fixed or answered in the PR. ✅ Both ran once (2026-12-02). Fixed: an error reply now replaces the worker; a `postMessage` throw no longer leaves a pending entry; the benchmark prints no error text or paths, accepts only a localhost `--base`, and sweeps only drop values at or above the built-in one; stale `models.test.ts` names. Answered in the PR: a `stopOcr` during `prepareOcrImage` can still start a worker (as before); `TEXT_CONFIDENCE` 95 sits on the check boundary (unchanged from `main`, same behaviour).
-- [ ] One PR, `owner/paddle-ocr` → `main`, with what, why, how tested and the benchmark counts. CI is green, including lane-scope. Nothing is pushed to main, and the owner merges.
+- [ ] One PR, `owner/paddle-ocr` → `main`, with what, why, how tested and the benchmark counts. CI is green, including lane-scope. Nothing is pushed to main, and the owner merges. PR #29 is open with every CI check green, including lane-scope; nothing was pushed to main. Tick when the owner merges.
 - [ ] After merge, as an owner check, a real iPhone in Safari: OCR prefill works, and the time per receipt is noted in the journal.
 
 ## Open questions
