@@ -4,25 +4,31 @@ import { useSupabase } from '../lib/supabase';
 import type { Client } from '../lib/types';
 import type { OcrResult } from '../ocr/parse';
 import { readReceipt, stopOcr } from '../ocr/worker';
+import { findReceipt } from '../photo/autoCrop';
 import { FULL_CROP, isFullCrop, type CropBox } from '../photo/math';
 import { processPhoto } from '../photo/process';
 import { captureReceipt, type CaptureStep } from '../receipts/api';
 import { ErrorMessage, Page } from '../ui';
-import { CropView } from './CropView';
+import { cropBoxStyle, CropView } from './CropView';
 
-type Status = 'waiting' | CaptureStep | 'done' | 'failed';
+type Status = 'finding' | 'waiting' | CaptureStep | 'done' | 'failed';
 
 type Item = {
   key: string;
   file: File;
   previewUrl: string;
-  crop: CropBox;
+  // Set only when staff crop by hand; it applies to the stored photo and to OCR.
+  crop: CropBox | null;
+  // The receipt found in the photo, if any. OCR reads only this part; the stored
+  // photo stays whole. A manual crop replaces it.
+  readArea: CropBox | null;
   status: Status;
   message?: string;
   receiptId?: string;
 };
 
 const STATUS_TEXT: Record<Status, string> = {
+  finding: 'Finding the receipt…',
   waiting: 'Ready to upload',
   processing: 'Cleaning up photo…',
   uploading: 'Uploading…',
@@ -34,9 +40,28 @@ const STATUS_TEXT: Record<Status, string> = {
 export type CaptureServices = {
   process: typeof processPhoto;
   ocr: (file: Blob, crop: CropBox) => Promise<OcrResult>;
+  detect: (file: Blob) => Promise<CropBox | null>;
 };
 
-const defaultServices: CaptureServices = { process: processPhoto, ocr: readReceipt };
+const defaultServices: CaptureServices = { process: processPhoto, ocr: readReceipt, detect: findReceipt };
+
+// A check that takes longer than this gives up and reads the whole photo, so one
+// stuck photo can't hold up the batch.
+export const DETECT_TIMEOUT_MS = 10_000;
+
+// The reading area for one photo, or null (whole photo) if the check fails, throws
+// or takes too long.
+async function readAreaOf(detect: CaptureServices['detect'], file: Blob): Promise<CropBox | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), DETECT_TIMEOUT_MS)));
+  try {
+    return await Promise.race([Promise.resolve().then(() => detect(file)), timeout]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function CapturePage({ services = defaultServices }: { services?: CaptureServices }) {
   const supabase = useSupabase();
@@ -49,6 +74,8 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
   const urls = useRef(new Set<string>());
   const mounted = useRef(true);
   const running = useRef(false);
+  // Photos are checked one at a time, to keep a phone's memory use low.
+  const finding = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     void supabase
@@ -80,12 +107,19 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
   function addFiles(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    const added = files.map((file) => {
+    const added = files.map((file): Item => {
       const previewUrl = URL.createObjectURL(file);
       urls.current.add(previewUrl);
-      return { key: crypto.randomUUID(), file, previewUrl, crop: FULL_CROP, status: 'waiting' as const };
+      return { key: crypto.randomUUID(), file, previewUrl, crop: null, readArea: null, status: 'finding' };
     });
     setItems((all) => [...all, ...added]);
+    for (const item of added) {
+      finding.current = finding.current.then(async () => {
+        if (!mounted.current) return;
+        const readArea = await readAreaOf(services.detect, item.file);
+        if (mounted.current) update(item.key, { readArea, status: 'waiting' });
+      });
+    }
   }
 
   function remove(item: Item) {
@@ -99,8 +133,8 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
       const result = await captureReceipt(
         {
           supabase,
-          prepare: () => services.process(item.file, item.crop),
-          ocr: () => services.ocr(item.file, item.crop),
+          prepare: () => services.process(item.file, item.crop ?? FULL_CROP),
+          ocr: () => services.ocr(item.file, item.crop ?? item.readArea ?? FULL_CROP),
           onStep: (step) => update(item.key, { status: step, message: undefined }),
         },
         firmId,
@@ -135,7 +169,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
       <Page title="Crop photo">
         <CropView
           src={croppingItem.previewUrl}
-          initial={croppingItem.crop}
+          initial={croppingItem.crop ?? FULL_CROP}
           onCancel={() => setCropping(null)}
           onDone={(crop) => {
             update(croppingItem.key, { crop });
@@ -146,8 +180,9 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
     );
   }
 
-  const pending = items.filter((it) => it.status === 'waiting' || it.status === 'failed').length;
+  const pending = items.filter((it) => it.status === 'finding' || it.status === 'waiting' || it.status === 'failed').length;
   const done = items.filter((it) => it.status === 'done');
+  const stillFinding = items.some((it) => it.status === 'finding');
 
   return (
     <Page title={client ? `Add receipts for ${client.name}` : 'Add receipts'}>
@@ -161,18 +196,27 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
           </label>
           {items.length > 0 && (
             <p className="hint">
-              Photos are cleaned up on this phone before upload. Crop only the ones with a lot of background.
+              Photos are cleaned up on this phone before upload. Where the app finds the receipt, it reads only the
+              outlined part. If the outline misses part of the receipt, crop the photo.
             </p>
           )}
           <ul className="cards">
             {items.map((item) => (
               <li key={item.key} className={`card photo-card ${item.status}`}>
-                <img src={item.previewUrl} alt="Receipt photo" loading="lazy" decoding="async" />
+                <div className="thumb">
+                  <img src={item.previewUrl} alt="Receipt photo" loading="lazy" decoding="async" />
+                  {!item.crop && item.readArea && (
+                    <div className="read-area" style={cropBoxStyle(item.readArea)} aria-label="Reading area" role="img" />
+                  )}
+                </div>
                 <div>
                   <p className="status">
                     {STATUS_TEXT[item.status]}
-                    {!isFullCrop(item.crop) && item.status === 'waiting' ? ' (cropped)' : ''}
+                    {item.crop && !isFullCrop(item.crop) && item.status === 'waiting' ? ' (cropped)' : ''}
                   </p>
+                  {!item.crop && item.readArea && item.status === 'waiting' && (
+                    <p className="hint">Reading only the outlined area.</p>
+                  )}
                   {item.message && (
                     <p className={item.status === 'failed' ? 'error' : 'hint'} role={item.status === 'failed' ? 'alert' : undefined}>
                       {item.message}
@@ -200,7 +244,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
             ))}
           </ul>
           {pending > 0 && (
-            <button type="button" className="primary" onClick={() => void uploadAll()} disabled={busy}>
+            <button type="button" className="primary" onClick={() => void uploadAll()} disabled={busy || stillFinding}>
               {busy ? 'Uploading…' : `Upload ${pending} ${pending === 1 ? 'receipt' : 'receipts'}`}
             </button>
           )}

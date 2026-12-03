@@ -226,12 +226,25 @@ select:focus-visible {
   align-items: start;
 }
 
-.photo-card img {
+/* The thumbnail keeps the photo's shape, so the reading-area outline lines up. */
+.photo-card .thumb {
+  position: relative;
   width: 5.5rem;
-  height: 7rem;
-  object-fit: cover;
+  overflow: hidden;
   border-radius: 6px;
+}
+
+.photo-card img {
+  display: block;
+  width: 100%;
+  height: auto;
   background: var(--bg);
+}
+
+.read-area {
+  position: absolute;
+  border: 2px solid var(--ok);
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 35%);
 }
 
 .photo-card .status {
