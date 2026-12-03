@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
-import { useSession } from '../auth/session';
-import { AppShell, Page } from '../ui';
-import './help.css';
+import { Page } from '../ui';
+import { OpenPage } from './OpenPage';
 
 const OWNER = 'the person who set up your Crinkl account';
 
@@ -13,6 +12,10 @@ function HelpContent() {
         <ul>
           <li>Fill the photo with just the receipt, on a plain surface, with all four edges showing.</li>
           <li>iPhone (HEIC) photos work in Chrome, Edge and Safari. You don't need to convert them first.</li>
+          <li>
+            In a browser that can't open iPhone (HEIC) photos, like Firefox, set the iPhone to Most Compatible: open the
+            Settings app, then Camera, then Formats.
+          </li>
         </ul>
       </section>
       <section className="help-section">
@@ -65,27 +68,21 @@ function HelpContent() {
           password or lose your phone, contact {OWNER}.
         </p>
       </section>
+      <section className="help-section">
+        <h2>Open-source software</h2>
+        <p>
+          Crinkl is built with open-source software. <Link to="/licenses">Licenses</Link> lists each part and its
+          license.
+        </p>
+      </section>
     </Page>
   );
 }
 
-// Open without signing in: someone who lost their phone can't sign in to read it.
-// It shows no firm data and makes no queries.
 export function HelpPage() {
-  const { state } = useSession();
-  if (state.kind === 'ready') {
-    return (
-      <AppShell>
-        <HelpContent />
-      </AppShell>
-    );
-  }
   return (
-    <>
+    <OpenPage>
       <HelpContent />
-      <p className="help-back">
-        <Link to="/clients">Back to Crinkl</Link>
-      </p>
-    </>
+    </OpenPage>
   );
 }

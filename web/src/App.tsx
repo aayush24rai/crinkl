@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ArchivePage } from './archive/ArchivePage';
 import { RequireState } from './auth/guards';
@@ -11,7 +11,27 @@ import { CapturePage } from './capture/CapturePage';
 import { ClientsPage } from './clients/ClientsPage';
 import { HelpPage } from './help/HelpPage';
 import { ReceiptPage } from './receipts/ReceiptPage';
-import { AppShell } from './ui';
+import { AppShell, ErrorMessage, Page } from './ui';
+
+// Lazy, so the license texts are a separate same-origin chunk, not in the main bundle.
+const LicensesPage = lazy(() => import('./licenses/LicensesPage').then((m) => ({ default: m.LicensesPage })));
+
+// A lazy page whose file fails to load (offline, or replaced by a new deploy) shows a
+// message instead of blanking the app.
+class LoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <Page title="This page didn't load">
+        <ErrorMessage message="Check your connection, then reload the page." />
+      </Page>
+    );
+  }
+}
 
 // Tenant pages render only for 'ready' sessions: aal2, own password set, firm member.
 function Tenant({ children }: { children: ReactNode }) {
@@ -42,6 +62,7 @@ export function App() {
       <Route path="/archive" element={<Tenant><ArchivePage /></Tenant>} />
       <Route path="/account/password" element={<Tenant><PasswordPage required={false} /></Tenant>} />
       <Route path="/help" element={<HelpPage />} />
+      <Route path="/licenses" element={<LoadBoundary><Suspense fallback={<Page title="Loading…" />}><LicensesPage /></Suspense></LoadBoundary>} />
       <Route path="*" element={<Navigate to="/clients" replace />} />
     </Routes>
   );
