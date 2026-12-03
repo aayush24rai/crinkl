@@ -1,0 +1,85 @@
+import { Link } from 'react-router-dom';
+import { useSession } from '../auth/session';
+import { AppShell, Page } from '../ui';
+import './help.css';
+
+const OWNER = 'the person who set up your Crinkl account';
+
+function HelpContent() {
+  return (
+    <Page title="Help">
+      <section className="help-section">
+        <h2>Taking good photos</h2>
+        <ul>
+          <li>Fill the photo with just the receipt, on a plain surface, with all four edges showing.</li>
+          <li>
+            On an iPhone, open the Settings app, then Camera, then Formats, and choose Most Compatible. Or upload
+            your photos from Safari, which handles iPhone (HEIC) photos.
+          </li>
+        </ul>
+      </section>
+      <section className="help-section">
+        <h2>Check every field before you confirm</h2>
+        <p>
+          Crinkl reads each receipt and fills in what it can, but it makes mistakes. Check the vendor, date, total and
+          payment method against the paper receipt. Once you confirm a receipt, it can't be changed.
+        </p>
+      </section>
+      <section className="help-section">
+        <h2>What Crinkl stores</h2>
+        <ul>
+          <li>
+            A cleaned copy of each photo: shrunk, turned black and white, cropped, and saved again without location
+            data. The original photo is never uploaded.
+          </li>
+          <li>The receipt details: vendor, date and total.</li>
+          <li>The payment method, the card type, and only the last 4 digits of a card. Never the full card number.</li>
+        </ul>
+      </section>
+      <section className="help-section">
+        <h2>Where it is stored</h2>
+        <p>Photos and receipt details are stored in Supabase, in the US. The app itself is delivered by Cloudflare.</p>
+      </section>
+      <section className="help-section">
+        <h2>Who can see it</h2>
+        <p>Your firm's staff, and {OWNER}, who has admin access for support.</p>
+      </section>
+      <section className="help-section">
+        <h2>No AI or outside services</h2>
+        <p>No AI or outside service reads your receipts. Crinkl reads them in your own browser.</p>
+      </section>
+      <section className="help-section">
+        <h2>Keep the paper receipts</h2>
+        <p>Crinkl has no backups yet. Keep the paper receipts.</p>
+      </section>
+      <section className="help-section">
+        <h2>Help with your account</h2>
+        <p>
+          You can delete a receipt you haven't confirmed yet. To delete a confirmed receipt, or if you forget your
+          password or lose your phone, contact {OWNER}.
+        </p>
+      </section>
+    </Page>
+  );
+}
+
+// Open without signing in: someone who lost their phone can't sign in to read it.
+// It shows no firm data and makes no queries.
+export function HelpPage() {
+  const { state } = useSession();
+  if (state.kind === 'ready') {
+    return (
+      <AppShell>
+        <HelpContent />
+      </AppShell>
+    );
+  }
+  return (
+    <>
+      <HelpContent />
+      <p className="help-back">
+        <Link to="/clients">Back to Crinkl</Link>
+      </p>
+    </>
+  );
+}

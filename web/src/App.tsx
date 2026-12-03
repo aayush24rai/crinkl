@@ -9,6 +9,7 @@ import { Verify } from './auth/Verify';
 import { Waiting } from './auth/Waiting';
 import { CapturePage } from './capture/CapturePage';
 import { ClientsPage } from './clients/ClientsPage';
+import { HelpPage } from './help/HelpPage';
 import { ReceiptPage } from './receipts/ReceiptPage';
 import { AppShell } from './ui';
 
@@ -40,6 +41,7 @@ export function App() {
       <Route path="/receipts/:receiptId" element={<Tenant><ReceiptPage /></Tenant>} />
       <Route path="/archive" element={<Tenant><ArchivePage /></Tenant>} />
       <Route path="/account/password" element={<Tenant><PasswordPage required={false} /></Tenant>} />
+      <Route path="/help" element={<HelpPage />} />
       <Route path="*" element={<Navigate to="/clients" replace />} />
     </Routes>
   );

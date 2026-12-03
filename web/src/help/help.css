@@ -1,0 +1,27 @@
+/* Help page only. Kept out of styles.css so other lanes' style changes don't conflict. */
+.help-section {
+  margin: 0 0 1.5rem;
+}
+
+.help-section h2 {
+  margin-bottom: 0.25rem;
+}
+
+.help-section ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.help-section li + li {
+  margin-top: 0.5rem;
+}
+
+.help-section p {
+  margin: 0;
+}
+
+.help-back {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+}
