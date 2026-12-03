@@ -45,7 +45,7 @@ Run from the repo root with Docker running: `web/node_modules/.bin/supabase db r
 - [x] Mutation check: replacing the check with `vendor is null or vendor <> ''` fails 09 tests 3, 4 and 6. Changing the recorded backfill to `where vendor = ''` aborts 09 at the re-run (`check constraint "receipts_vendor_not_blank_check" … is violated by some row`, 16 of 20 ran). Reset afterwards: `Files=9, Tests=333`, `Result: PASS`.
 - [x] Must not change: every test in `01`–`08` passes; policies, grants and the security definer set are unchanged (the migration has one update and one check; `01_api_surface` passes).
 - [x] Must not change: `git diff --name-only main` lists only the new migration, the new test file, `08_text_limits.test.sql` and this spec (`git diff --name-only origin/main...HEAD` after the commit: exactly these four).
-- [ ] PR opened from `api/empty-vendor` after the reviewer and security-reviewer subagents ran.
+- [x] PR opened from `api/empty-vendor` after the reviewer and security-reviewer subagents ran (#28; reviewer APPROVE, its should-fix and two nits fixed; security reviewer PASS, low notes in the PR).
 
 ## Follow-ups (not in this task)
 - Hosted apply order: deploy the #26 web build first, so no open browser still sends `''`.
