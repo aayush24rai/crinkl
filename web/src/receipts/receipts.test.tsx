@@ -44,6 +44,7 @@ const fields: ReceiptFields = {
   card_last4: '1234',
 };
 const read = (f: ReceiptFields, check: OcrResult['check'] = []) => async (): Promise<OcrResult> => ({ fields: f, check });
+const PHOTO_CHECK = 'The photo shows the whole receipt and every number is readable.';
 const isWrite = (ops: Op[], op: string) => ops.some((o) => o.op === op);
 
 describe('captureReceipt (upload order)', () => {
@@ -258,6 +259,7 @@ describe('review page', () => {
     expect(await screen.findByText('The photo for this receipt is missing.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Confirm|Save/ })).toBeNull();
+    expect(screen.queryByLabelText(PHOTO_CHECK)).toBeNull();
   });
 
   test('confirm saves the fields and the confirmed status in one update', async () => {
@@ -275,7 +277,8 @@ describe('review page', () => {
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderWith(fake, `/receipts/${r.id}`);
-    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+    fireEvent.click(await screen.findByLabelText(PHOTO_CHECK));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText(/Confirmed\. It can't be changed/)).toBeTruthy();
     expect(confirmed).toBe(true);
     const update = fake.queries.find((q) => isWrite(q.ops, 'update'))!;
@@ -365,7 +368,37 @@ describe('review page', () => {
     expect(screen.getByText('Choose a payment method to confirm.')).toBeTruthy();
     expect(screen.queryByLabelText('Card last 4')).toBeNull();
     fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
+    fireEvent.click(screen.getByLabelText(PHOTO_CHECK));
     expect(confirm).toHaveProperty('disabled', false);
+  });
+
+  test('Confirm is disabled until the photo check is ticked, which starts unticked', async () => {
+    const { fake } = reviewDraft({ payment_method: 'cash' });
+    const confirm = await screen.findByRole('button', { name: 'Confirm' });
+    const check = screen.getByLabelText(PHOTO_CHECK) as HTMLInputElement;
+    expect(check.checked).toBe(false);
+    expect(confirm).toHaveProperty('disabled', true);
+    expect(screen.getByText(/Check the photo to confirm/)).toBeTruthy();
+    fireEvent.click(check);
+    expect(confirm).toHaveProperty('disabled', false);
+    expect(screen.queryByText(/Check the photo to confirm/)).toBeNull();
+    fireEvent.click(check);
+    expect(confirm).toHaveProperty('disabled', true);
+    // Save for later doesn't need it.
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+    await screen.findByText('Saved. It still needs to be confirmed.');
+    expect(fake.queries.filter((q) => isWrite(q.ops, 'update'))).toHaveLength(1);
+  });
+
+  test('the photo check is not saved with the receipt', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { sent } = reviewDraft({ payment_method: 'cash' });
+    fireEvent.click(await screen.findByLabelText(PHOTO_CHECK));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await screen.findByText(/Confirmed\. It can't be changed/);
+    expect(Object.keys(sent() as object).sort()).toEqual(
+      ['card_brand', 'card_last4', 'payment_method', 'receipt_date', 'status', 'total_cents', 'vendor'].sort(),
+    );
   });
 
   test('choosing cash hides and clears the card fields, and they are not saved', async () => {
@@ -400,6 +433,7 @@ describe('review page', () => {
     expect((screen.getByLabelText('Card last 4') as HTMLInputElement).value).toBe('4321');
     expect((screen.getByLabelText('Card brand') as HTMLSelectElement).value).toBe('discover');
     fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'debit_card' } });
+    fireEvent.click(screen.getByLabelText(PHOTO_CHECK));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await screen.findByText(/Confirmed\. It can't be changed/);
     expect(sent()).toMatchObject({ payment_method: 'debit_card', card_brand: 'discover', card_last4: '4321', status: 'confirmed' });
@@ -511,6 +545,7 @@ describe('edit conflicts', () => {
     fireEvent.change(screen.getByLabelText('Total ($)'), { target: { value: '45.67' } });
     fireEvent.change(screen.getByLabelText('Payment method'), { target: { value: 'cash' } });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByLabelText(PHOTO_CHECK));
     fireEvent.click(screen.getByRole('button', { name: button }));
     expect(await screen.findByText(CHANGED_ELSEWHERE_MESSAGE)).toBeTruthy();
     expect(vendor.value).toBe('Sample Typed');
@@ -526,6 +561,7 @@ describe('edit conflicts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
     expect(await screen.findByText('Saved. It still needs to be confirmed.')).toBeTruthy();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByLabelText(PHOTO_CHECK));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText(/Confirmed\. It can't be changed/)).toBeTruthy();
     const filters = (version: string) => [
@@ -580,12 +616,13 @@ describe('capture page', () => {
     expect(screen.queryByRole('heading', { name: 'Crop photo' })).toBeNull();
     expect(detect).toHaveBeenCalledTimes(3);
     expect(process).toHaveBeenCalledTimes(3);
-    for (const call of vi.mocked(process).mock.calls) expect(call[1]).toEqual(WHOLE);
+    // No region: the stored photo's size can't be judged on the receipt.
+    for (const call of vi.mocked(process).mock.calls) expect(call.slice(1)).toEqual([WHOLE, null]);
     for (const call of vi.mocked(ocr).mock.calls) expect(call[1]).toEqual(WHOLE);
     expect(fake.storage.upload).toHaveBeenCalledTimes(3);
   });
 
-  test('a found receipt is the reading area: OCR reads it, the stored photo stays whole', async () => {
+  test('a found receipt is the reading area: OCR reads it, the stored photo stays whole and is sized on it', async () => {
     const { process, ocr } = renderCapture({ detect: vi.fn(async () => FOUND) });
     await addPhotos([photo()]);
     const outline = screen.getByRole('img', { name: 'Reading area' });
@@ -595,7 +632,7 @@ describe('capture page', () => {
     expect(screen.queryByText(/\(cropped\)/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     await screen.findByText('Uploaded');
-    expect(vi.mocked(process).mock.calls[0]![1]).toEqual(WHOLE);
+    expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([WHOLE, FOUND]);
     expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(FOUND);
   });
 
@@ -629,7 +666,7 @@ describe('capture page', () => {
     expect(screen.queryByRole('img', { name: 'Reading area' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     await screen.findByText('Uploaded');
-    expect(vi.mocked(process).mock.calls[0]![1]).toEqual(WHOLE);
+    expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([WHOLE, WHOLE]);
     expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(WHOLE);
   });
 
@@ -651,7 +688,7 @@ describe('capture page', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
       await screen.findByText('Uploaded');
       const dragged = { left: 0, top: 0, right: 0.5, bottom: 0.6 };
-      expect(vi.mocked(process).mock.calls[0]![1]).toEqual(dragged);
+      expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([dragged, dragged]);
       expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(dragged);
     } finally {
       delete (Element.prototype as Partial<Element>).setPointerCapture;
@@ -737,7 +774,7 @@ describe('capture page', () => {
     expect(detect).toHaveBeenCalledWith(png);
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     await screen.findByText('Uploaded');
-    expect(process).toHaveBeenCalledWith(png, WHOLE);
+    expect(process).toHaveBeenCalledWith(png, WHOLE, null);
     expect(ocr).toHaveBeenCalledWith(png, WHOLE);
   });
 
@@ -753,7 +790,7 @@ describe('capture page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     await screen.findByText('Uploaded');
     expect(decode).toHaveBeenCalledTimes(2);
-    expect(process).toHaveBeenCalledWith(png, WHOLE);
+    expect(process).toHaveBeenCalledWith(png, WHOLE, null);
   });
 
   test('leaving the page stops the HEIC decoder', async () => {

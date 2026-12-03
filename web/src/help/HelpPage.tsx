@@ -12,6 +12,7 @@ function HelpContent() {
         <h2>Taking good photos</h2>
         <ul>
           <li>Fill the photo with just the receipt, on a plain surface, with all four edges showing.</li>
+          <li>Keep cards and other papers out of the photo. The whole photo is kept, sharp enough to read.</li>
           <li>iPhone (HEIC) photos work in Chrome, Edge and Safari. You don't need to convert them first.</li>
         </ul>
       </section>
@@ -20,6 +21,10 @@ function HelpContent() {
         <p>
           Crinkl reads each receipt and fills in what it can, but it makes mistakes. Check the vendor, date, total and
           payment method against the paper receipt. Once you confirm a receipt, it can't be changed.
+        </p>
+        <p>
+          Check the photo too: it is the record that's kept. It must show the whole receipt, and every number must be
+          readable. If it doesn't, delete the receipt and take the photo again, closer or in better light.
         </p>
       </section>
       <section className="help-section">
