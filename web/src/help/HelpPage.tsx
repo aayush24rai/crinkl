@@ -12,10 +12,7 @@ function HelpContent() {
         <h2>Taking good photos</h2>
         <ul>
           <li>Fill the photo with just the receipt, on a plain surface, with all four edges showing.</li>
-          <li>
-            On an iPhone, open the Settings app, then Camera, then Formats, and choose Most Compatible. Or upload
-            your photos from Safari, which handles iPhone (HEIC) photos.
-          </li>
+          <li>iPhone (HEIC) photos work in Chrome, Edge and Safari. You don't need to convert them first.</li>
         </ul>
       </section>
       <section className="help-section">

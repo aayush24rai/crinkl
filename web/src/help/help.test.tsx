@@ -26,6 +26,13 @@ describe('help page', () => {
     expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 
+  test('it says iPhone photos work in Chrome and Edge, not only Safari', async () => {
+    renderWith(fakeSupabase(), '/help');
+    await screen.findByRole('heading', { level: 1, name: 'Help' });
+    expect(screen.getByText(/iPhone \(HEIC\) photos work in Chrome, Edge and Safari/)).toBeTruthy();
+    expect(screen.queryByText(/Most Compatible/)).toBeNull();
+  });
+
   test('the nav links to it', async () => {
     renderWith(fakeSupabase(), '/clients');
     await screen.findByRole('heading', { level: 1, name: 'Clients' });

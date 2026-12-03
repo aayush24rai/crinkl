@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-01 (payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes). Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-03 (HEIC in Chrome and Edge, #33 in review). Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -15,6 +15,7 @@ This is the single place to answer "where are we, and what's next?" Details live
   - The Safari photo fix (#12): photos upload in Safari and on iPhones, including HEIC.
   - Payment fields (#16, #15): method, card brand and card last 4 on receipts. #16 is the migration (columns, checks, backfill of confirmed rows to `unknown`, index, grants) and 47 pgTAP tests; #15 is the review screen, OCR prefill, in-memory card hints and archive filters.
   - PaddleOCR (owner, PR pending, [spec](tasks/2026-12-02-web-paddle-ocr.md), [ADR 0016](decisions/0016-browser-ocr-paddleocr.md)): receipt OCR moves to PP-OCRv5 mobile on onnxruntime-web, in a worker, with self-hosted hash-checked models and recalibrated cut-offs (empty below 60, marked below 95).
+  - HEIC in Chrome and Edge (owner, #33 in review, [spec](tasks/2026-12-03-web-heic-chromium.md), [ADR 0017](decisions/0017-browser-heic-decoder.md)): a HEIC that the browser can't decode is converted on selection by libheif-js 1.23.5 in a same-origin worker, to an in-memory PNG; the upload is still the clean JPEG from `processPhoto`. Safari and non-HEIC photos never load the decoder.
   - OCR parser fixes (web lane, PR pending, [spec](tasks/2026-12-01-web-ocr-parser-fixes.md)): a cut-short `AMERICAN EXPRES`, damaged `Total` labels, subtotal-only receipts (subtotal + tax, marked, else empty), dates that start mid-word (dropped after `{ } ] !`, marked after `[ |`), vendor scored by median word confidence, and a guarded "$ read as 5" fix.
 - **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date). The payment-fields migration (#16) was applied by hand on 2026-12-01.
 - **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout.
@@ -95,11 +96,17 @@ This is the single place to answer "where are we, and what's next?" Details live
 - **Bot token:** renew crinkl-bot's token by 2026-12-27.
 - **typescript-eslint:** bump `web/` from 8.72.2 to 8.74.0 or later once 8.74.0 is 14 days old. It fixes a moderate `minimatch` advisory in this dev-only lint tool (accepted for now; it reads only our own config).
 - **MVP backlog from the pilot** (details in the [roadmap](roadmap.md)):
-  - **Top:** HEIC in Chromium desktop browsers, because the pilot firm uploads from Chrome and Edge on computers. Needs a self-hosted decoder (owner dependency decision, 14-day rule, license check). Pilot workaround: Safari on a Mac, or the iPhone camera set to "Most Compatible".
+  - ~~HEIC in Chromium desktop browsers~~: done in #33 ([ADR 0017](decisions/0017-browser-heic-decoder.md)), pending merge.
   - OCR date misreads: collect synthetic examples for the eval harness.
   - A per-client card list for matching (MVP).
   - Per-person staff accounts through plus-addressing on the firm's one work email, never a shared account; up to 5 staff at once.
   - Edit-conflict protection when two staff edit the same receipt (an optimistic check on `updated_at`).
+- **HEIC follow-ups** (from #33, [ADR 0017](decisions/0017-browser-heic-decoder.md)):
+  - **Next, one web PR (owner decision 2026-12-03):** a licenses page that serves the third-party license texts and notices the app ships (libheif-js / libheif / libde265 LGPL-3.0, onnxruntime-web MIT, the PP-OCR models' Apache-2.0, and the rest of the bundle), plus a one-line "Most Compatible" tip back on the help page, for browsers without HEIC support such as Firefox.
+  - Measure HEIC decode time and memory on real iPhone photos in Chrome and Edge. The 0.3 s measured in e2e was on a flat synthetic image.
+  - HEVC patent exposure is noted in ADR 0017; review it before any commercial deployment.
+  - Keep `libheif-js` current with libheif security releases (14-day rule).
+- **npm audit (web, dev tooling, before #33):** `cross-spawn` (critical, Windows batch-file injection) and `minimatch` (moderate, see typescript-eslint above). Check whether Dependabot's alert covers `cross-spawn` and bump it.
 - **#10 known gaps** (2026-11-29 journal): the confirm/delete race, signed-URL expiry enforced only by the client, no text length limits. The delete-marker test goes in the api lane's payment-fields PR.
 
 ## Where things live

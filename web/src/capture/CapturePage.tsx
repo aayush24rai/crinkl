@@ -5,6 +5,7 @@ import type { Client } from '../lib/types';
 import type { OcrResult } from '../ocr/parse';
 import { readReceipt, stopOcr } from '../ocr/worker';
 import { findReceipt } from '../photo/autoCrop';
+import { stopHeic, toDecodable } from '../photo/heic';
 import { FULL_CROP, isFullCrop, type CropBox } from '../photo/math';
 import { processPhoto } from '../photo/process';
 import { captureReceipt, type CaptureStep } from '../receipts/api';
@@ -25,6 +26,9 @@ type Item = {
   status: Status;
   message?: string;
   receiptId?: string;
+  // The browser can't decode this photo yet (a HEIC whose conversion failed); upload
+  // tries the conversion again first.
+  undecoded?: boolean;
 };
 
 const STATUS_TEXT: Record<Status, string> = {
@@ -41,9 +45,15 @@ export type CaptureServices = {
   process: typeof processPhoto;
   ocr: (file: Blob, crop: CropBox) => Promise<OcrResult>;
   detect: (file: Blob) => Promise<CropBox | null>;
+  decode: (file: File) => Promise<File>;
 };
 
-const defaultServices: CaptureServices = { process: processPhoto, ocr: readReceipt, detect: findReceipt };
+const defaultServices: CaptureServices = {
+  process: processPhoto,
+  ocr: readReceipt,
+  detect: findReceipt,
+  decode: toDecodable,
+};
 
 // A check that takes longer than this gives up and reads the whole photo, so one
 // stuck photo can't hold up the batch.
@@ -97,6 +107,7 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
       mounted.current = false;
       live.forEach((u) => URL.revokeObjectURL(u));
       void stopOcr();
+      stopHeic();
     };
   }, []);
 
@@ -116,10 +127,32 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
     for (const item of added) {
       finding.current = finding.current.then(async () => {
         if (!mounted.current) return;
-        const readArea = await readAreaOf(services.detect, item.file);
+        const file = await decodable(item);
+        if (!file || !mounted.current) return;
+        const readArea = await readAreaOf(services.detect, file);
         if (mounted.current) update(item.key, { readArea, status: 'waiting' });
       });
     }
+  }
+
+  // The photo in a form this browser can decode: a HEIC that Chrome or Edge can't read
+  // is converted, and its preview replaced. Null, with the item failed, if that fails.
+  async function decodable(item: Item): Promise<File | null> {
+    let file: File;
+    try {
+      file = await services.decode(item.file);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Something went wrong.';
+      if (mounted.current) update(item.key, { status: 'failed', message, undecoded: true });
+      return null;
+    }
+    if (!mounted.current || file === item.file) return file;
+    const previewUrl = URL.createObjectURL(file);
+    urls.current.add(previewUrl);
+    URL.revokeObjectURL(item.previewUrl);
+    urls.current.delete(item.previewUrl);
+    update(item.key, { file, previewUrl, undecoded: false });
+    return file;
   }
 
   function remove(item: Item) {
@@ -129,12 +162,15 @@ export function CapturePage({ services = defaultServices }: { services?: Capture
   }
 
   async function uploadOne(item: Item, firmId: string) {
+    if (item.undecoded) update(item.key, { status: 'processing', message: undefined });
+    const file = item.undecoded ? await decodable(item) : item.file;
+    if (!file) return;
     try {
       const result = await captureReceipt(
         {
           supabase,
-          prepare: () => services.process(item.file, item.crop ?? FULL_CROP),
-          ocr: () => services.ocr(item.file, item.crop ?? item.readArea ?? FULL_CROP),
+          prepare: () => services.process(file, item.crop ?? FULL_CROP),
+          ocr: () => services.ocr(file, item.crop ?? item.readArea ?? FULL_CROP),
           onStep: (step) => update(item.key, { status: step, message: undefined }),
         },
         firmId,

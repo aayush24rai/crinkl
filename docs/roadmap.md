@@ -47,7 +47,7 @@ The first thing the firm uses is the **pilot**: receipt capture and an archive, 
 
 ### MVP (v0.1) backlog from the pilot
 Found while running the pilot (2026-12-01). Each is picked up in the phase named.
-- **HEIC in Chromium desktop browsers** (top of this backlog, 2026-12-01: the pilot firm uploads from Chrome and Edge on computers). Chrome and Edge on desktop can't decode HEIC, so the app rejects it there. A fix needs a self-hosted decoder: an owner dependency decision, the 14-day rule, and a license check. Pilot workaround: use Safari on a Mac, or set the iPhone camera to "Most Compatible" (JPEG).
+- ✅ **HEIC in Chromium desktop browsers** (top of this backlog, 2026-12-01: the pilot firm uploads from Chrome and Edge on computers). Done in #33, pending merge (2026-12-03): libheif-js in a same-origin worker, loaded only when the browser can't decode a HEIC ([ADR 0017](decisions/0017-browser-heic-decoder.md), [spec](tasks/2026-12-03-web-heic-chromium.md)). Follow-up web PR: a licenses page and a "Most Compatible" tip for browsers without HEIC support (see [STATUS](STATUS.md)).
 - **OCR date misreads.** The real-iPhone test misread a date (fixed by hand). Collect synthetic examples of misread dates for the eval harness (Phases 1.1 and 3.7).
 - **A per-client card list for matching.** The cards (brand and last 4) each client uses, built from confirmed receipts, so card matching can tell clients' cards apart (Phase 4.2).
 - **Per-person staff accounts.** Each staff member gets their own account through plus-addressing on the firm's one work email (for example `office+name@...`), never a shared account. Up to 5 staff at once (Phase 5.2).

@@ -1,4 +1,5 @@
 import { decodeAt, loadImage, newCanvas, PhotoRejected, release, toBlob, UNREADABLE } from './canvas';
+import { HEIC_UNAVAILABLE } from './heic';
 import { isCleanJpeg, isHeif, stripMetadata } from './jpeg';
 import { cropToRect, decodeSize, fitSize, grayscaleWithContrast, type CropBox } from './math';
 
@@ -8,7 +9,6 @@ const QUALITIES = [0.8, 0.6];
 
 export { PhotoRejected };
 
-const UNSUPPORTED_FORMAT = "This photo format isn't supported in this browser. Use Safari, or save the photo as JPEG.";
 const UNSAFE = 'This photo could not be cleaned up safely, so it was not uploaded.';
 
 // The cropped part, at most 1600 px on the long side, grayscale with stretched
@@ -37,7 +37,7 @@ export async function processPhoto(file: Blob, crop: CropBox): Promise<Blob> {
   try {
     const img = await loadImage(url).catch(async () => {
       const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-      throw new PhotoRejected(isHeif(head) ? UNSUPPORTED_FORMAT : UNREADABLE);
+      throw new PhotoRejected(isHeif(head) ? HEIC_UNAVAILABLE : UNREADABLE);
     });
     if (!img.naturalWidth || !img.naturalHeight) throw new PhotoRejected(UNREADABLE);
     const decoded = decodeSize(img.naturalWidth, img.naturalHeight, crop);
