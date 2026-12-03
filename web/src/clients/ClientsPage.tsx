@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../auth/session';
+import { saveErrorMessage } from '../lib/errors';
 import { useSupabase } from '../lib/supabase';
 import type { Client, Firm } from '../lib/types';
 import { ErrorMessage, Page } from '../ui';
@@ -102,7 +103,7 @@ function AddClient({
       .from('clients')
       .insert({ id: crypto.randomUUID(), firm_id: chosenFirm, name: trimmed });
     setBusy(false);
-    if (error) return setError(`Could not add the client: ${error.message}`);
+    if (error) return setError(saveErrorMessage('Could not add the client', error));
     setName('');
     onAdded();
   }

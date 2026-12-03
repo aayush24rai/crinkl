@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CapturePage, DETECT_TIMEOUT_MS, type CaptureServices } from '../capture/CapturePage';
+import { CHECK_FAILED_MESSAGE } from '../lib/errors';
 import { SIGNED_URL_SECONDS } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
 import type { OcrResult } from '../ocr/parse';
@@ -282,6 +283,66 @@ describe('review page', () => {
     const sent = () => fake.queries.find((q) => isWrite(q.ops, 'update'))?.ops.find((o) => o.op === 'update')!.args[0];
     return { fake, r, sent };
   }
+
+  // Types a vendor and saves the draft for later.
+  async function saveVendor(value: string) {
+    fireEvent.change(await screen.findByLabelText('Vendor'), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+  }
+
+  test('the vendor input allows at most 200 characters', async () => {
+    reviewDraft();
+    expect(((await screen.findByLabelText('Vendor')) as HTMLInputElement).maxLength).toBe(200);
+  });
+
+  test('the vendor is trimmed before saving', async () => {
+    const { sent } = reviewDraft();
+    await saveVendor('  Sample Hardware  ');
+    await waitFor(() => expect(sent()).toMatchObject({ vendor: 'Sample Hardware' }));
+  });
+
+  test.each(['', '   '])('a blank vendor (%j) is saved as null, never an empty string', async (value) => {
+    const { sent } = reviewDraft();
+    await saveVendor(value);
+    await waitFor(() => expect(sent()).toMatchObject({ vendor: null }));
+  });
+
+  test('a draft loaded with an empty vendor is saved back as null', async () => {
+    const { sent } = reviewDraft({ vendor: '' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save for later' }));
+    await waitFor(() => expect(sent()).toMatchObject({ vendor: null }));
+  });
+
+  // A draft review page whose update fails with the given error.
+  function failingDraft(error: { message: string; code: string; details?: string }) {
+    const r = draftReceipt();
+    const fake = fakeSupabase({}, {
+      receipts: (ops) => (isWrite(ops, 'update') ? { data: null, error } : { data: r, error: null }),
+      clients: () => ({ data: { name: 'Sample Client' }, error: null }),
+    });
+    renderWith(fake, `/receipts/${r.id}`);
+  }
+
+  test('a check-constraint failure shows a plain message, without the vendor or the database error', async () => {
+    const typed = 'Sample Typed Store';
+    failingDraft({
+      message: 'new row for relation "receipts" violates check constraint "receipts_vendor_length_check"',
+      // PostgREST puts the failing row, with the typed value, in details.
+      details: `Failing row contains (${typed}).`,
+      code: '23514',
+    });
+    await saveVendor(typed);
+    expect(await screen.findByText(CHECK_FAILED_MESSAGE)).toBeTruthy();
+    expect(document.body.textContent).not.toContain(typed);
+    expect(document.body.textContent).not.toContain('Failing row');
+    expect(document.body.textContent).not.toContain('violates');
+  });
+
+  test('other save failures keep the database message', async () => {
+    failingDraft({ message: 'permission denied', code: '42501' });
+    await saveVendor('Sample Store');
+    expect(await screen.findByText('Could not save: permission denied')).toBeTruthy();
+  });
 
   test('Confirm is disabled until a payment method is chosen', async () => {
     reviewDraft();
