@@ -6,6 +6,7 @@ import { CHECK_FAILED_MESSAGE } from '../lib/errors';
 import { SIGNED_URL_SECONDS } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
 import type { OcrResult } from '../ocr/parse';
+import { HEIC_UNAVAILABLE, stopHeic } from '../photo/heic';
 import { PhotoRejected } from '../photo/process';
 import { CLIENT_ID, draftReceipt, FIRM_ID, fakeSupabase, type Op } from '../test/fakeSupabase';
 import { renderWith } from '../test/render';
@@ -20,6 +21,11 @@ import {
 } from './api';
 import { cardHint, rememberCardHint } from './cardHints';
 import { checkMarks, rememberCheckMarks } from './checkMarks';
+
+vi.mock('../photo/heic', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../photo/heic')>()),
+  stopHeic: vi.fn(),
+}));
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -543,16 +549,17 @@ describe('capture page', () => {
       process: vi.fn(async () => jpeg),
       ocr: vi.fn(read(fields)),
       detect: vi.fn(async () => null),
+      decode: vi.fn(async (file: File) => file),
       ...services,
     };
-    renderWith(
+    const { unmount } = renderWith(
       fake,
       `/clients/${CLIENT_ID}/capture`,
       <Routes>
         <Route path="/clients/:clientId/capture" element={<CapturePage services={all} />} />
       </Routes>,
     );
-    return { fake, ...all };
+    return { fake, unmount, ...all };
   }
 
   async function addPhotos(files: File[]) {
@@ -717,6 +724,55 @@ describe('capture page', () => {
     await addPhotos([new File([new Uint8Array([1])], 'photo.heic', { type: 'image/heic' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', "This photo can't be read.");
+    expect(fake.storage.upload).not.toHaveBeenCalled();
+    expect(fake.log).not.toContain('db:receipts:insert');
+  });
+
+  test('a HEIC the browser decodes only through the decoder is used decoded everywhere', async () => {
+    const heic = new File([new Uint8Array([1])], 'IMG_0001.HEIC', { type: 'image/heic' });
+    const png = new File([new Uint8Array([2])], 'IMG_0001.png', { type: 'image/png' });
+    const { decode, detect, process, ocr } = renderCapture({ decode: vi.fn(async () => png) });
+    await addPhotos([heic]);
+    expect(decode).toHaveBeenCalledWith(heic);
+    expect(detect).toHaveBeenCalledWith(png);
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
+    await screen.findByText('Uploaded');
+    expect(process).toHaveBeenCalledWith(png, WHOLE);
+    expect(ocr).toHaveBeenCalledWith(png, WHOLE);
+  });
+
+  test('Upload tries a failed HEIC conversion again, and uploads the converted photo', async () => {
+    const png = new File([new Uint8Array([2])], 'IMG_0001.png', { type: 'image/png' });
+    const decode = vi
+      .fn<CaptureServices['decode']>()
+      .mockRejectedValueOnce(new PhotoRejected(HEIC_UNAVAILABLE))
+      .mockResolvedValueOnce(png);
+    const { process } = renderCapture({ decode });
+    await addPhotos([new File([new Uint8Array([1])], 'IMG_0001.HEIC', { type: 'image/heic' })]);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', HEIC_UNAVAILABLE);
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
+    await screen.findByText('Uploaded');
+    expect(decode).toHaveBeenCalledTimes(2);
+    expect(process).toHaveBeenCalledWith(png, WHOLE);
+  });
+
+  test('leaving the page stops the HEIC decoder', async () => {
+    const { unmount } = renderCapture();
+    await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });
+    unmount();
+    expect(stopHeic).toHaveBeenCalled();
+  });
+
+  test('a HEIC that cannot be decoded shows the reason and nothing is checked or written', async () => {
+    const { fake, detect } = renderCapture({
+      decode: vi.fn(async () => {
+        throw new PhotoRejected(HEIC_UNAVAILABLE);
+      }),
+    });
+    await addPhotos([new File([new Uint8Array([1])], 'IMG_0001.HEIC', { type: 'image/heic' })]);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', HEIC_UNAVAILABLE);
+    expect(screen.getByText('Not uploaded')).toBeTruthy();
+    expect(detect).not.toHaveBeenCalled();
     expect(fake.storage.upload).not.toHaveBeenCalled();
     expect(fake.log).not.toContain('db:receipts:insert');
   });
