@@ -199,6 +199,11 @@ def test_allowed(config: lanes.Config, lane: str, path: str) -> None:
         ("web", "web/public/_headers", "owner-only"),
         ("web", "web/public/_redirects", "owner-only"),
         ("web", "web/wrangler.toml", "owner-only"),
+        ("library", "workers/keep-alive/worker.mjs", "owner-only"),
+        ("eval", "workers/keep-alive/worker.mjs", "owner-only"),
+        ("api", "workers/keep-alive/worker.mjs", "owner-only"),
+        ("web", "workers/keep-alive/worker.test.mjs", "owner-only"),
+        ("web", "Workers/keep-alive/worker.mjs", "owner-only"),  # case-insensitive disk
         ("api", "supabase/config.toml", "owner-only"),
         ("api", "supabase/functions/x/index.ts", "owner-only"),
         ("api", "supabase/seed.sql", "owner-only"),

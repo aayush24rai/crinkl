@@ -55,6 +55,7 @@ owner_only = [
     "**/_headers",
     "**/_redirects",
     "**/wrangler.toml",
+    "workers/**",
 ]
 
 [accounts]

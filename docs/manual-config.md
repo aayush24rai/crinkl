@@ -74,3 +74,11 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 - **Production URL:** `crinkl.pages.dev`. Production deploys from `main` on every merge (confirmed by the owner, 2026-12-03).
 - **Preview builds:** disabled by the owner on 2026-12-02, so branches and PRs get no preview deployment.
 - **Environment:** the only key is the Supabase publishable (anon) key. Never the service-role key or the database password.
+
+## Cloudflare Worker: keep-alive (ADR 0018)
+
+- **Worker:** `crinkl-keep-alive`, free plan. Code from `workers/keep-alive/worker.mjs`, deployed by pasting it into the dashboard ([runbook](runbook.md#keep-alive-worker)). No `wrangler.toml`, no CLI login.
+- **Cron trigger:** `17 6 * * *` (daily, 06:17 UTC).
+- **Variables:** Text `SUPABASE_URL`; Secret `SUPABASE_PUBLISHABLE_KEY` (the publishable key only, never the service-role or secret key).
+- **Routes:** the `workers.dev` route and preview URLs are off. Workers Logs are on.
+- **Deployed version:** _(not deployed yet: record the commit and date after deploy)_.
