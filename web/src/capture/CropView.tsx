@@ -3,6 +3,14 @@ import { FULL_CROP, moveCorner, type Corner, type CropBox } from '../photo/math'
 
 const CORNERS: Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 
+// Places an element over the part of the photo a crop box covers.
+export const cropBoxStyle = (box: CropBox) => ({
+  left: `${box.left * 100}%`,
+  top: `${box.top * 100}%`,
+  width: `${(box.right - box.left) * 100}%`,
+  height: `${(box.bottom - box.top) * 100}%`,
+});
+
 // Drag the four corners to keep only the receipt. Positions are fractions of the
 // upright photo, so the crop applies the same way when the photo is processed.
 export function CropView({
@@ -31,12 +39,7 @@ export function CropView({
     setCrop((c) => moveCorner(c, dragging, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height));
   }
 
-  const boxStyle = {
-    left: `${crop.left * 100}%`,
-    top: `${crop.top * 100}%`,
-    width: `${(crop.right - crop.left) * 100}%`,
-    height: `${(crop.bottom - crop.top) * 100}%`,
-  };
+  const boxStyle = cropBoxStyle(crop);
 
   return (
     <div className="crop">

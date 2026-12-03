@@ -63,12 +63,13 @@ for (const mode of MODES) {
       const { file } = state.uploads[0]!;
       expect(jpegSize(file)).toEqual({ width: 1600, height: 1200 });
       expect(file.indexOf(EXIF_HEADER), 'no Exif segment in the upload').toBe(-1);
-      // Which decode path ran: the bitmaps the app got back. The first is the stored
-      // photo; the second is the OCR copy (memory only), as large as iOS Safari's
-      // 4096 x 4096 canvas limit allows. It is decoded even though OCR then fails here.
+      // Which decode path ran: the bitmaps the app got back. The first is the small
+      // copy used to find the receipt (256 px); the second is the stored photo; the
+      // third is the OCR copy (memory only), as large as iOS Safari's 4096 x 4096
+      // canvas limit allows. It is decoded even though OCR then fails here.
       const expected = {
-        resize: [{ width: 1600, height: 1200 }, { width: 4729, height: 3547 }],
-        'wrong-size': [{ width: 100, height: 75 }, { width: 100, height: 75 }],
+        resize: [{ width: 256, height: 192 }, { width: 1600, height: 1200 }, { width: 4729, height: 3547 }],
+        'wrong-size': [{ width: 100, height: 75 }, { width: 100, height: 75 }, { width: 100, height: 75 }],
         reject: [],
       };
       expect(await bitmaps(page)).toEqual(expected[mode]);

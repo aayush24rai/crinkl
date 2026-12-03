@@ -331,6 +331,41 @@ export async function syntheticReceiptJpeg(page: Page, width = 900, height = 120
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
 }
 
+// A 1200 x 1600 synthetic photo: a light receipt at RECEIPT_ON_STRIPES on a busy
+// striped surface, the kind of background that turns OCR into noise.
+export const RECEIPT_ON_STRIPES = { x: 300, y: 200, width: 600, height: 1200 };
+
+export async function receiptOnStripesJpeg(page: Page): Promise<Buffer> {
+  const dataUrl = await page.evaluate(async (r) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 1600;
+    const ctx = canvas.getContext('2d')!;
+    for (let x = 0; x < 1200; x += 12) {
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fillRect(x, 0, 6, 1600);
+      ctx.fillStyle = '#a8a8a8';
+      ctx.fillRect(x + 6, 0, 6, 1600);
+    }
+    ctx.fillStyle = '#f2f0ea';
+    ctx.fillRect(r.x, r.y, r.width, r.height);
+    ctx.fillStyle = '#333';
+    ctx.font = 'bold 48px sans-serif';
+    ctx.fillText('SAMPLE STORE', r.x + 60, r.y + 120);
+    ctx.font = '40px monospace';
+    ['11/20/2026', 'ITEM      12.00', 'TAX        1.00', 'TOTAL     13.00'].forEach((line, i) =>
+      ctx.fillText(line, r.x + 60, r.y + 260 + i * 110),
+    );
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.92));
+    return new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsDataURL(blob);
+    });
+  }, RECEIPT_ON_STRIPES);
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+}
+
 // Reads width and height from the JPEG's start-of-frame segment.
 export function jpegSize(jpeg: Buffer) {
   let i = 2;

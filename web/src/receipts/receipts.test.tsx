@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { CapturePage } from '../capture/CapturePage';
+import { CapturePage, DETECT_TIMEOUT_MS, type CaptureServices } from '../capture/CapturePage';
 import { SIGNED_URL_SECONDS } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
 import type { OcrResult } from '../ocr/parse';
@@ -379,53 +379,190 @@ describe('review page', () => {
 });
 
 describe('capture page', () => {
-  test('three photos with no crop upload without any crop screen', async () => {
+  const FOUND = { left: 0.2, top: 0.1, right: 0.8, bottom: 0.9 };
+  const WHOLE = { left: 0, top: 0, right: 1, bottom: 1 };
+
+  function renderCapture(services: Partial<CaptureServices> = {}) {
     const fake = fakeSupabase({}, {
       clients: () => ({ data: { id: CLIENT_ID, firm_id: FIRM_ID, name: 'Sample Client' }, error: null }),
     });
-    const process = vi.fn(async () => jpeg);
-    const ocr = vi.fn(read(fields));
+    const all = {
+      process: vi.fn(async () => jpeg),
+      ocr: vi.fn(read(fields)),
+      detect: vi.fn(async () => null),
+      ...services,
+    };
     renderWith(
       fake,
       `/clients/${CLIENT_ID}/capture`,
       <Routes>
-        <Route path="/clients/:clientId/capture" element={<CapturePage services={{ process, ocr }} />} />
+        <Route path="/clients/:clientId/capture" element={<CapturePage services={all} />} />
       </Routes>,
     );
+    return { fake, ...all };
+  }
+
+  async function addPhotos(files: File[]) {
     await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });
-    const files = [1, 2, 3].map((n) => new File([new Uint8Array([n])], `photo-${n}.jpg`, { type: 'image/jpeg' }));
-    const input = document.querySelector('input[type="file"]')!;
-    expect(input.hasAttribute('multiple')).toBe(true);
-    fireEvent.change(input, { target: { files } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload 3 receipts' }));
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files } });
+    await waitFor(() => expect(screen.queryByText('Finding the receipt…')).toBeNull());
+  }
+
+  const photo = (n = 1) => new File([new Uint8Array([n])], `photo-${n}.jpg`, { type: 'image/jpeg' });
+
+  test('three photos with no crop upload without any crop screen', async () => {
+    const { fake, process, ocr, detect } = renderCapture();
+    await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });
+    expect(document.querySelector('input[type="file"]')!.hasAttribute('multiple')).toBe(true);
+    await addPhotos([1, 2, 3].map(photo));
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 3 receipts' }));
     await waitFor(() => expect(screen.getAllByText('Uploaded')).toHaveLength(3));
     expect(screen.queryByRole('heading', { name: 'Crop photo' })).toBeNull();
+    expect(detect).toHaveBeenCalledTimes(3);
     expect(process).toHaveBeenCalledTimes(3);
-    for (const call of process.mock.calls as unknown as [File, unknown][]) {
-      expect(call[1]).toEqual({ left: 0, top: 0, right: 1, bottom: 1 });
-    }
+    for (const call of vi.mocked(process).mock.calls) expect(call[1]).toEqual(WHOLE);
+    for (const call of vi.mocked(ocr).mock.calls) expect(call[1]).toEqual(WHOLE);
     expect(fake.storage.upload).toHaveBeenCalledTimes(3);
   });
 
-  test('a rejected photo shows the reason and is never uploaded', async () => {
-    const fake = fakeSupabase({}, {
-      clients: () => ({ data: { id: CLIENT_ID, firm_id: FIRM_ID, name: 'Sample Client' }, error: null }),
-    });
-    const process = vi.fn(async () => {
-      throw new PhotoRejected("This photo can't be read.");
-    });
-    renderWith(
-      fake,
-      `/clients/${CLIENT_ID}/capture`,
-      <Routes>
-        <Route path="/clients/:clientId/capture" element={<CapturePage services={{ process, ocr: read(fields) }} />} />
-      </Routes>,
-    );
+  test('a found receipt is the reading area: OCR reads it, the stored photo stays whole', async () => {
+    const { process, ocr } = renderCapture({ detect: vi.fn(async () => FOUND) });
+    await addPhotos([photo()]);
+    const outline = screen.getByRole('img', { name: 'Reading area' });
+    expect(outline.style.left).toBe('20%');
+    expect(outline.style.width).toBe('60%');
+    expect(screen.getByText('Reading only the outlined area.')).toBeTruthy();
+    expect(screen.queryByText(/\(cropped\)/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
+    await screen.findByText('Uploaded');
+    expect(vi.mocked(process).mock.calls[0]![1]).toEqual(WHOLE);
+    expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(FOUND);
+  });
+
+  test('when no receipt is found, there is no outline and OCR reads the whole photo', async () => {
+    const { ocr } = renderCapture();
+    await addPhotos([photo()]);
+    expect(screen.queryByRole('img', { name: 'Reading area' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
+    await screen.findByText('Uploaded');
+    expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(WHOLE);
+  });
+
+  test('a failed check reads the whole photo', async () => {
+    const { ocr } = renderCapture({ detect: vi.fn(async () => Promise.reject(new Error('decode failed'))) });
+    await addPhotos([photo()]);
+    expect(screen.getByText('Ready to upload')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
+    await screen.findByText('Uploaded');
+    expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(WHOLE);
+  });
+
+  test('a manual crop replaces the reading area; the crop screen starts at the whole photo', async () => {
+    const { process, ocr } = renderCapture({ detect: vi.fn(async () => FOUND) });
+    await addPhotos([photo()]);
+    fireEvent.click(screen.getByRole('button', { name: 'Crop' }));
+    await screen.findByRole('heading', { name: 'Crop photo' });
+    expect(screen.getByRole('slider', { name: 'bottom right corner' }).getAttribute('aria-valuenow')).toBe('100');
+    fireEvent.click(screen.getByRole('button', { name: 'Use whole photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });
-    fireEvent.change(document.querySelector('input[type="file"]')!, {
-      target: { files: [new File([new Uint8Array([1])], 'photo.heic', { type: 'image/heic' })] },
+    expect(screen.queryByRole('img', { name: 'Reading area' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
+    await screen.findByText('Uploaded');
+    expect(vi.mocked(process).mock.calls[0]![1]).toEqual(WHOLE);
+    expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(WHOLE);
+  });
+
+  test('a dragged crop goes to both the stored photo and OCR, replacing the reading area', async () => {
+    // jsdom has no pointer capture; CropView only needs the call to exist.
+    Element.prototype.setPointerCapture = () => {};
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
+    try {
+      const { process, ocr } = renderCapture({ detect: vi.fn(async () => FOUND) });
+      await addPhotos([photo()]);
+      fireEvent.click(screen.getByRole('button', { name: 'Crop' }));
+      const corner = await screen.findByRole('slider', { name: 'bottom right corner' });
+      fireEvent.pointerDown(corner, { pointerId: 1 });
+      fireEvent.pointerMove(corner, { pointerId: 1, clientX: 50, clientY: 60 });
+      fireEvent.pointerUp(corner, { pointerId: 1 });
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await screen.findByText('Ready to upload (cropped)');
+      expect(screen.queryByRole('img', { name: 'Reading area' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
+      await screen.findByText('Uploaded');
+      const dragged = { left: 0, top: 0, right: 0.5, bottom: 0.6 };
+      expect(vi.mocked(process).mock.calls[0]![1]).toEqual(dragged);
+      expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(dragged);
+    } finally {
+      delete (Element.prototype as Partial<Element>).setPointerCapture;
+      rect.mockRestore();
+    }
+  });
+
+  test('a check that throws right away reads the whole photo and the queue goes on', async () => {
+    const detect = vi.fn((): Promise<null> => {
+      throw new Error('no canvas');
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload 1 receipt' }));
+    const { ocr } = renderCapture({ detect });
+    await addPhotos([photo(1), photo(2)]);
+    expect(detect).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 2 receipts' }));
+    await waitFor(() => expect(screen.getAllByText('Uploaded')).toHaveLength(2));
+    for (const call of vi.mocked(ocr).mock.calls) expect(call[1]).toEqual(WHOLE);
+  });
+
+  test('a check that never finishes gives up after the timeout and reads the whole photo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const detect = vi
+        .fn<CaptureServices['detect']>()
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockResolvedValueOnce(FOUND);
+      const { ocr } = renderCapture({ detect });
+      await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });
+      fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [photo(1), photo(2)] } });
+      await waitFor(() => expect(detect).toHaveBeenCalledTimes(1));
+      expect(screen.getAllByText('Finding the receipt…')).toHaveLength(2);
+      vi.advanceTimersByTime(DETECT_TIMEOUT_MS);
+      await waitFor(() => expect(screen.queryByText('Finding the receipt…')).toBeNull());
+      expect(screen.getAllByRole('img', { name: 'Reading area' })).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Upload 2 receipts' }));
+      await waitFor(() => expect(screen.getAllByText('Uploaded')).toHaveLength(2));
+      expect(vi.mocked(ocr).mock.calls.map((c) => c[1])).toEqual([WHOLE, FOUND]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('upload, crop and remove wait while photos are checked', async () => {
+    let finish: (box: typeof FOUND | null) => void = () => {};
+    const detect = vi.fn(() => new Promise<typeof FOUND | null>((resolve) => (finish = resolve)));
+    const { process } = renderCapture({ detect });
+    await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [photo(1), photo(2)] } });
+    expect(await screen.findAllByText('Finding the receipt…')).toHaveLength(2);
+    const upload = screen.getByRole('button', { name: 'Upload 2 receipts' });
+    expect(upload).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('button', { name: 'Crop' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    // One at a time: the second photo is checked only after the first.
+    await waitFor(() => expect(detect).toHaveBeenCalledTimes(1));
+    finish(FOUND);
+    await waitFor(() => expect(detect).toHaveBeenCalledTimes(2));
+    expect(upload).toHaveProperty('disabled', true);
+    finish(null);
+    await waitFor(() => expect(upload).toHaveProperty('disabled', false));
+    expect(process).not.toHaveBeenCalled();
+  });
+
+  test('a rejected photo shows the reason and is never uploaded', async () => {
+    const { fake } = renderCapture({
+      process: vi.fn(async () => {
+        throw new PhotoRejected("This photo can't be read.");
+      }),
+    });
+    await addPhotos([new File([new Uint8Array([1])], 'photo.heic', { type: 'image/heic' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', "This photo can't be read.");
     expect(fake.storage.upload).not.toHaveBeenCalled();
     expect(fake.log).not.toContain('db:receipts:insert');
