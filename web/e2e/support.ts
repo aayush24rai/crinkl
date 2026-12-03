@@ -142,7 +142,7 @@ async function handleSupabase(route: Route, req: Request, state: MockState) {
     }
     if (method === 'PATCH') {
       const patch = req.postDataJSON() as Row;
-      const rows = matching().filter((r) => eqFilter(url, 'status') === null || r.status === eqFilter(url, 'status'));
+      const rows = matching().filter((r) => ['status', 'updated_at'].every((c) => (eqFilter(url, c) ?? r[c]) === r[c]));
       // The contract's payment-field checks, as the database enforces them.
       const violates = (r: Row) => {
         const next = { ...r, ...patch };
@@ -156,7 +156,7 @@ async function handleSupabase(route: Route, req: Request, state: MockState) {
       if (rows.some(violates)) {
         return reply({ code: '23514', message: 'check constraint violated' }, 400);
       }
-      for (const r of rows) Object.assign(r, patch);
+      for (const r of rows) Object.assign(r, patch, { updated_at: new Date().toISOString() });
       state.writes.push('update receipts');
       return reply(rows);
     }

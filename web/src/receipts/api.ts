@@ -91,21 +91,26 @@ export async function captureReceipt(
   return { receiptId, prefilled: true };
 }
 
+export const CHANGED_ELSEWHERE_MESSAGE = 'This was changed somewhere else. Reload to see the latest.';
+
+// Applies only if the receipt is still the draft version the screen loaded (its
+// `updated_at`). Edited, confirmed or deleted elsewhere all update no rows.
 export async function saveDraft(
   supabase: Supabase,
-  receiptId: string,
+  receipt: Pick<Receipt, 'id' | 'updated_at'>,
   fields: ReceiptFields,
   confirm: boolean,
 ): Promise<Receipt> {
   const { data, error } = await supabase
     .from('receipts')
     .update(confirm ? { ...fields, status: 'confirmed' } : fields)
-    .eq('id', receiptId)
+    .eq('id', receipt.id)
     .eq('status', 'draft')
+    .eq('updated_at', receipt.updated_at)
     .select('*');
   if (error) throw new Error(saveErrorMessage('Could not save', error));
   const row = data[0];
-  if (!row) throw new Error('Could not save: this receipt is already confirmed or was removed.');
+  if (!row) throw new Error(CHANGED_ELSEWHERE_MESSAGE);
   return row;
 }
 

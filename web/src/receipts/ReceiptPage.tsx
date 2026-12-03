@@ -152,7 +152,7 @@ function DraftForm({
     try {
       const saved = await saveDraft(
         supabase,
-        receipt.id,
+        receipt,
         {
           vendor: vendor.trim() || null,
           receipt_date: date || null,
