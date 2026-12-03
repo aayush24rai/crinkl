@@ -104,7 +104,7 @@ Run in order. Each item is ticked only with its evidence on the line.
 - [x] Decode time for the sips HEIC in Chromium is logged by the e2e run (a number only) and reported in the PR. ✓ synthetic 12 MP HEIC ready in 0.3 s (a flat synthetic image; real photos are slower).
 - [x] `git diff --stat origin/main` touches no file under `web/src/ocr/`, `public/_headers` or any config. ✓ checked: none.
 - [x] The `reviewer` and `security-reviewer` subagents run once, after all edits. Their findings are fixed, or listed in the PR. ✓ ran once; security PASS (2 low), reviewer 3 should-fix + 4 nits. All fixed except: the Safari pre-check loads the photo once more (kept; same as before for other steps) and one error code for all post-load failures.
-- [ ] One PR from `owner/heic-chromium`, not pushed to main. The PR description says what, why, how tested and docs updated, and includes the option table.
+- [x] One PR from `owner/heic-chromium`, not pushed to main. The PR description says what, why, how tested and docs updated, and includes the option table. ✓ #33, from `owner/heic-chromium`; main untouched.
 
 CI note: Linux CI has no `sips`, so the Chromium success test skips there, as the WebKit test already does. The corrupt-HEIF and lazy-load tests run in CI. The success path is verified locally on macOS, and the PR says so.
 
