@@ -1,21 +1,22 @@
 // The app finds the receipt and reads only that part; the stored photo stays whole.
 // The photo is generated here; no image file is committed.
 import { expect, test } from '@playwright/test';
-import { CLIENT, jpegSize, mockSupabase, RECEIPT_ON_STRIPES, receiptOnStripesJpeg, signIn } from './support';
+import { CLIENT, jpegSize, mockSupabase, OCR_WORKER, RECEIPT_ON_STRIPES, receiptOnStripesJpeg, signIn } from './support';
 
-type Encoded = { type: string; width: number; height: number };
+type Sent = { width: number; height: number };
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/tesseract/**', (route) => route.abort());
-  // Records every canvas encode. The OCR copy is the only PNG the app makes.
+  await page.route(OCR_WORKER, (route) => route.abort());
+  // Records the size of every image handed to a worker. The OCR copy is the only one.
   await page.addInitScript(() => {
-    const encoded: Encoded[] = [];
-    (window as unknown as { __e2eEncoded: Encoded[] }).__e2eEncoded = encoded;
-    const original = HTMLCanvasElement.prototype.toBlob;
-    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
-      encoded.push({ type: type ?? 'image/png', width: this.width, height: this.height });
-      original.call(this, callback, type, quality);
-    };
+    const sent: Sent[] = [];
+    (window as unknown as { __e2eSent: Sent[] }).__e2eSent = sent;
+    const original = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: [Transferable[]]) {
+      const m = message as Partial<Sent>;
+      if (typeof m?.width === 'number' && typeof m.height === 'number') sent.push({ width: m.width, height: m.height });
+      return original.call(this, message, ...rest);
+    } as typeof Worker.prototype.postMessage;
   });
 });
 
@@ -33,7 +34,7 @@ test('a receipt on a busy background: OCR reads the receipt, the whole photo is 
   await expect(page.getByRole('img', { name: 'Reading area' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('reading-area.png') });
 
-  const ocrStarted = page.waitForRequest(/\/tesseract\//);
+  const ocrStarted = page.waitForRequest(/\/ppocr\.worker-/);
   await page.getByRole('button', { name: 'Upload 1 receipt' }).click();
   await expect(page.getByText('Uploaded', { exact: true })).toBeVisible({ timeout: 30_000 });
   await ocrStarted;
@@ -43,8 +44,7 @@ test('a receipt on a busy background: OCR reads the receipt, the whole photo is 
 
   // The receipt plus a 2% margin each side (24 x 32 px), give or take a few pixels
   // of the 256 px copy the app looked at (about 6 px here).
-  const encoded = await page.evaluate(() => (window as unknown as { __e2eEncoded: Encoded[] }).__e2eEncoded);
-  const ocrCopies = encoded.filter((e) => e.type === 'image/png');
+  const ocrCopies = await page.evaluate(() => (window as unknown as { __e2eSent: Sent[] }).__e2eSent);
   expect(ocrCopies).toHaveLength(1);
   const { width, height } = ocrCopies[0]!;
   const r = RECEIPT_ON_STRIPES;

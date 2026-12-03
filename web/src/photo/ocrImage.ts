@@ -1,17 +1,11 @@
-import { decodeAt, loadImage, newCanvas, release, toBlob } from './canvas';
-import { adaptiveThreshold, cropToRect, decodeSize, grayscaleWithContrast, type CropBox } from './math';
+import { decodeAt, loadImage, newCanvas, release } from './canvas';
+import { cropToRect, decodeSize, type CropBox } from './math';
 
-// The switch for the OCR copy's last step (owner decision 2026-12-01). true: a local
-// adaptive threshold makes every pixel black or white. false: contrast only
-// (grayscale with stretched contrast), leaving binarization to Tesseract, which
-// sometimes reads grayscale better. Flip it if real iPhone photos read worse.
-export const OCR_ADAPTIVE_THRESHOLD = true;
-
-// A copy of the cropped photo prepared for reading: as many pixels as iOS Safari's
-// canvas limit allows (not the stored photo's 1600 px), grayscale, contrast
-// stretched, then thresholded. It lives only in memory: it is never uploaded or
-// stored, and the caller drops it after OCR. PNG keeps it lossless.
-export async function prepareOcrImage(file: Blob, crop: CropBox): Promise<Blob> {
+// A copy of the cropped photo for reading: as many pixels as iOS Safari's canvas
+// limit allows (not the stored photo's 1600 px), in colour, as PP-OCR is trained on
+// colour photos (ADR 0016). It lives only in memory: it is never uploaded or stored,
+// and the OCR worker drops it after reading.
+export async function prepareOcrImage(file: Blob, crop: CropBox): Promise<ImageData> {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url);
@@ -25,24 +19,12 @@ export async function prepareOcrImage(file: Blob, crop: CropBox): Promise<Blob> 
     } finally {
       release(source);
     }
-    const { canvas, ctx } = target;
     try {
-      prepareInPlace(ctx, canvas.width, canvas.height);
-      const blob = await toBlob(canvas, 'image/png');
-      if (!blob) throw new Error('could not encode the OCR copy');
-      return blob;
+      return target.ctx.getImageData(0, 0, target.canvas.width, target.canvas.height);
     } finally {
-      release(canvas);
+      release(target.canvas);
     }
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-// A separate function so the pixel copy can be freed before the PNG encode starts.
-function prepareInPlace(ctx: CanvasRenderingContext2D, width: number, height: number) {
-  const image = ctx.getImageData(0, 0, width, height);
-  grayscaleWithContrast(image.data);
-  if (OCR_ADAPTIVE_THRESHOLD) adaptiveThreshold(image.data, width, height);
-  ctx.putImageData(image, 0, 0);
 }

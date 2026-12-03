@@ -9,9 +9,12 @@ export type OcrLine = { words: OcrWord[] };
 export type OcrField = keyof ReceiptFields;
 export type OcrResult = { fields: ReceiptFields; check: OcrField[] };
 
-// Tesseract word confidence, 0–100 (owner decision 2026-12-01).
-export const DROP_BELOW = 50;
-export const CHECK_BELOW = 80;
+// Word confidence, 0–100: the PP-OCR recognition score of the box the word is in,
+// × 100. Calibrated on the local benchmark (scripts/ocr-bench.mjs) and chosen by the
+// owner on 2026-12-02: below 60 nothing correct was dropped, and below 95 marks about
+// 8% of correct fields. Some misreads still score 95 or more, and staff check every field.
+export const DROP_BELOW = 60;
+export const CHECK_BELOW = 95;
 
 // A value, the confidence of the words it came from (the lowest word; the median
 // for a vendor line), and whether staff should check it whatever the confidence
@@ -382,14 +385,23 @@ export function parsePayment(lines: string[]): Pick<ReceiptFields, 'payment_meth
 
 // Applies the confidence cut-offs: below DROP_BELOW the field stays empty; below
 // CHECK_BELOW (or when flagged) it is filled and marked for staff to check.
-export function parseOcr(ocrLines: OcrLine[], today: string): OcrResult {
+type FoundFields = { [K in OcrField]: Found<NonNullable<ReceiptFields[K]>> | null };
+
+// Every field's best value and its confidence, before the final cut-offs (vendor and
+// payment already skip words below DROP_BELOW). Exported for the local OCR benchmark
+// (scripts/ocr-bench.mjs), which calibrates the cut-offs.
+export function findFields(ocrLines: OcrLine[], today: string): FoundFields {
   const lines = ocrLines.map(toLine).filter((l) => l.text);
-  const found: { [K in OcrField]: Found<NonNullable<ReceiptFields[K]>> | null } = {
+  return {
     vendor: parseVendorFound(lines),
     receipt_date: parseDateFound(lines, today),
     total_cents: parseTotalFound(lines),
     ...parsePaymentFound(lines),
   };
+}
+
+export function parseOcr(ocrLines: OcrLine[], today: string): OcrResult {
+  const found = findFields(ocrLines, today);
   const fields: ReceiptFields = {
     vendor: null,
     receipt_date: null,
@@ -421,20 +433,6 @@ function textLine(text: string): Line {
 
 export function parseReceipt(text: string, today: string): ReceiptFields {
   return parseOcr(text.split(/\r?\n/).map(textOcrLine), today).fields;
-}
-
-// Tesseract's blocks → paragraphs → lines → words, keeping only each word's text
-// and confidence.
-type TesseractBlock = {
-  paragraphs: { lines: { words: { text: string; confidence: number }[] }[] }[];
-};
-
-export function linesFromBlocks(blocks: TesseractBlock[]): OcrLine[] {
-  return blocks.flatMap((b) =>
-    b.paragraphs.flatMap((p) =>
-      p.lines.map((l) => ({ words: l.words.map(({ text, confidence }) => ({ text, confidence })) })),
-    ),
-  );
 }
 
 // Today's date in the phone's time zone, as YYYY-MM-DD.

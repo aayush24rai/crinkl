@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { isCleanJpeg, isHeif, isJpeg, stripMetadata } from './jpeg';
 import {
-  adaptiveThreshold,
   cropToRect,
   decodeSize,
   fitSize,
@@ -177,50 +176,6 @@ describe('OCR copy size', () => {
       const size = decodeSize(w, h, { left: 0.3, top: 0.1, right: 0.6, bottom: 0.9 }, Infinity);
       expect(size.width * size.height).toBeLessThanOrEqual(MAX_PIXELS);
     }
-  });
-});
-
-describe('adaptiveThreshold', () => {
-  // A synthetic gray RGBA image from a brightness function.
-  function gray(width: number, height: number, v: (x: number, y: number) => number) {
-    const data = new Uint8ClampedArray(width * height * 4);
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        const i = (y * width + x) * 4;
-        data[i] = data[i + 1] = data[i + 2] = v(x, y);
-        data[i + 3] = 255;
-      }
-    return data;
-  }
-  const at = (data: Uint8ClampedArray, width: number, x: number, y: number) => data[(y * width + x) * 4];
-
-  test('every pixel comes out black or white, gray in all three channels', () => {
-    const data = gray(32, 32, (x, y) => (x * 7 + y * 3) % 256);
-    adaptiveThreshold(data, 32, 32);
-    for (let i = 0; i < data.length; i += 4) {
-      expect([0, 255]).toContain(data[i]);
-      expect(data[i + 1]).toBe(data[i]);
-      expect(data[i + 2]).toBe(data[i]);
-    }
-  });
-
-  test('a plain page stays white', () => {
-    const data = gray(16, 16, () => 200);
-    adaptiveThreshold(data, 16, 16);
-    expect(data.every((v) => v === 255)).toBe(true);
-  });
-
-  test('dark ink is found on both sides of a shadow', () => {
-    // Paper fades from bright (230) to shadowed (90); ink is 60 darker than the paper.
-    const width = 64;
-    const paper = (x: number) => 230 - Math.round((140 * x) / (width - 1));
-    const ink = (x: number, y: number) => y === 8 && x % 8 === 4;
-    const data = gray(width, 16, (x, y) => (ink(x, y) ? paper(x) - 60 : paper(x)));
-    adaptiveThreshold(data, width, 16);
-    expect(at(data, width, 4, 8)).toBe(0); // ink on bright paper
-    expect(at(data, width, 60, 8)).toBe(0); // ink in the shadow
-    expect(at(data, width, 4, 2)).toBe(255); // bright paper
-    expect(at(data, width, 60, 2)).toBe(255); // shadowed paper, darker than the ink on the bright side
   });
 });
 

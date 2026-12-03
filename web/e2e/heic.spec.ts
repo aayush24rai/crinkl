@@ -3,13 +3,13 @@
 // HEIC is generated at runtime with macOS sips; no image file is committed.
 import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { CLIENT, EXIF_HEADER, heicWithSips, jpegSize, mockSupabase, signIn, syntheticReceiptJpeg } from './support';
+import { CLIENT, EXIF_HEADER, heicWithSips, jpegSize, mockSupabase, OCR_WORKER, signIn, syntheticReceiptJpeg } from './support';
 
 // Just a HEIF 'ftyp' box: enough for Chromium to refuse it, where sips isn't available.
 const MINIMAL_HEIF = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic\0\0\0\0mif1heic', 'binary')]);
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/tesseract/**', (route) => route.abort());
+  await page.route(OCR_WORKER, (route) => route.abort());
 });
 
 test('in Safari a HEIC photo is uploaded as a clean JPEG', async ({ page, context, browserName }, testInfo) => {

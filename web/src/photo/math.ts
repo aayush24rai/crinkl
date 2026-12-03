@@ -93,37 +93,3 @@ function percentile(histogram: Uint32Array, total: number, p: number): number {
   }
   return 255;
 }
-
-// Local (Bradley) threshold on grayscale RGBA pixels, in place: a pixel turns black
-// when it is more than `sensitivity` darker than the mean of the window around it,
-// and white otherwise. Unlike one global cut-off, it handles a shadow across a
-// photographed receipt. The window is an eighth of the image width.
-export function adaptiveThreshold(data: Uint8ClampedArray, width: number, height: number, sensitivity = 0.15): void {
-  // Integral image: sums of the gray channel. Within MAX_PIXELS, the largest sum
-  // (4096 * 4096 * 255) still fits in 32 bits.
-  const stride = width + 1;
-  const integral = new Uint32Array(stride * (height + 1));
-  for (let y = 0; y < height; y++) {
-    let row = 0;
-    for (let x = 0; x < width; x++) {
-      row += data[(y * width + x) * 4]!;
-      integral[(y + 1) * stride + x + 1] = integral[y * stride + x + 1]! + row;
-    }
-  }
-  const half = Math.max(1, Math.floor(width / 16));
-  for (let y = 0; y < height; y++) {
-    const y0 = Math.max(0, y - half);
-    const y1 = Math.min(height, y + half + 1);
-    for (let x = 0; x < width; x++) {
-      const x0 = Math.max(0, x - half);
-      const x1 = Math.min(width, x + half + 1);
-      const count = (x1 - x0) * (y1 - y0);
-      const sum = integral[y1 * stride + x1]! - integral[y0 * stride + x1]! - integral[y1 * stride + x0]! + integral[y0 * stride + x0]!;
-      const i = (y * width + x) * 4;
-      const out = data[i]! * count < sum * (1 - sensitivity) ? 0 : 255;
-      data[i] = out;
-      data[i + 1] = out;
-      data[i + 2] = out;
-    }
-  }
-}

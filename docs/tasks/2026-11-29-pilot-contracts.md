@@ -160,7 +160,7 @@ Payment fields (2026-12-01):
 - **web lane** (`web/`, except owner-only files):
   - Routes: sign-in; first login (TOTP enrollment, then password change); MFA verify on later sign-ins; change password; clients; capture; archive (search and filter by client, vendor, date, status, and from 2026-12-01 payment method, card brand and card last 4). No email-based flows.
   - Photo processing and the EXIF-stripping test (a synthetic fixture with EXIF comes out without it).
-  - Tesseract.js prefill with the self-hosted assets (`web/CLAUDE.md`).
+  - OCR prefill in the browser with the self-hosted PP-OCR models and runtime (ADR 0016, `web/CLAUDE.md`).
   - Signed URLs of 300 seconds or less.
   - A Playwright spec proving the app requests no origin other than itself and Supabase.
   - TypeScript types written by hand from this contract until `supabase gen types` can run against the api lane's migrations.

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   findDate,
-  linesFromBlocks,
   localToday,
   parseOcr,
   parsePayment,
@@ -59,6 +58,12 @@ describe('parseReceipt', () => {
       payment_method: null,
       card_brand: null,
       card_last4: null,
+    });
+  });
+  test('a receipt with no text read gives all nulls and no marks', () => {
+    expect(parseOcr([], TODAY)).toEqual({
+      fields: { vendor: null, receipt_date: null, total_cents: null, payment_method: null, card_brand: null, card_last4: null },
+      check: [],
     });
   });
 });
@@ -330,10 +335,15 @@ describe('card after a brand, tender lines, Amex', () => {
 });
 
 describe('confidence', () => {
-  test('fields below 80 are prefilled and marked; at 80 they are not', () => {
-    const r = parseOcr(ocr('SAMPLE@79 CAFE', '11/20/2026', 'TOTAL 5.00@80', 'CASH@60'), TODAY);
+  test('fields below 95 are prefilled and marked; at 95 they are not', () => {
+    const r = parseOcr(ocr('SAMPLE@94 CAFE', '11/20/2026', 'TOTAL 5.00@95', 'CASH@60'), TODAY);
     expect(r.fields).toMatchObject({ vendor: 'SAMPLE CAFE', total_cents: 500, payment_method: 'cash' });
     expect(r.check).toEqual(['vendor', 'payment_method']);
+  });
+  test('fields below 60 are left empty; at 60 they are prefilled', () => {
+    expect(parseOcr(ocr('TOTAL 5.00@59'), TODAY).fields.total_cents).toBeNull();
+    expect(parseOcr(ocr('TOTAL 5.00@60'), TODAY).fields.total_cents).toBe(500);
+    expect(parseOcr(ocr('CASH@59'), TODAY).fields.payment_method).toBeNull();
   });
   test('the last 4 is dropped when its digits are unsure', () => {
     expect(parseOcr(ocr('VISA **1234@30'), TODAY).fields.card_last4).toBeNull();
@@ -341,20 +351,6 @@ describe('confidence', () => {
 });
 
 describe('helpers', () => {
-  test('linesFromBlocks keeps only each word text and confidence', () => {
-    const blocks = [
-      {
-        paragraphs: [
-          { lines: [{ words: [{ text: 'SAMPLE', confidence: 91, bbox: {} }, { text: 'CAFE', confidence: 88 }] }] },
-          { lines: [{ words: [{ text: 'TOTAL', confidence: 90 }] }] },
-        ],
-      },
-    ];
-    expect(linesFromBlocks(blocks)).toEqual([
-      { words: [{ text: 'SAMPLE', confidence: 91 }, { text: 'CAFE', confidence: 88 }] },
-      { words: [{ text: 'TOTAL', confidence: 90 }] },
-    ]);
-  });
   test('localToday is the local calendar date', () => {
     expect(localToday(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
   });

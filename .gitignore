@@ -13,7 +13,6 @@ build/
 # Node
 node_modules/
 web/dist/
-web/public/tesseract/
 web/test-results/
 web/playwright-report/
 
