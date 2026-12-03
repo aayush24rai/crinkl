@@ -114,3 +114,46 @@ After every production deploy (every merge to `main`), check that Cloudflare ser
    shows `Cache-Control: public, max-age=31536000, immutable`.
 3. In a browser, sign in, open a receipt and run OCR once. The console shows no CSP violations, and the network panel shows only the app's origin and Supabase.
 4. If a header is missing or different, fix `_headers` in an owner PR before inviting anyone else to use the change.
+
+## Keep-alive Worker
+
+A Cloudflare Worker named `crinkl-keep-alive` runs once a day. It sends one PostgREST request with the publishable key, so the free-plan project shouldn't pause after 7 days of low activity ([ADR 0018](decisions/0018-record-retention-backups-archive.md), decision 2). The code is [`workers/keep-alive/worker.mjs`](../workers/keep-alive/worker.mjs). anon can't read any table, so the expected answer is permission denied (`401`, code `42501`). That answer is the success case.
+
+**Before you start:**
+- The Cloudflare account has MFA on.
+- There is no `wrangler login` on this Mac (ADR 0015's agent credentials gate). Everything here is done in the dashboard.
+- Only the publishable key goes into this Worker, never the service-role or secret key.
+
+**Deploy (check on first use):**
+1. Copy the code from `origin/main`, never from a working tree or a branch:
+   ```sh
+   git fetch origin
+   git show origin/main:workers/keep-alive/worker.mjs | pbcopy
+   ```
+2. Cloudflare dashboard → Workers & Pages → Create → start from the Hello World Worker. Name it `crinkl-keep-alive` and click Deploy.
+3. Settings → Domains & Routes: turn off the `workers.dev` route and preview URLs, so the Worker has no public URL. (The pasted code has no `fetch` handler, so a URL left on can't trigger the request, but it shouldn't exist.)
+4. Edit code. Replace everything in the editor with the paste, then click Deploy.
+5. Open the Worker's Settings → Variables and Secrets, and add two entries:
+   - Type **Text**, name `SUPABASE_URL`, value: the project URL from the Supabase dashboard (Project Settings → API).
+   - Type **Secret**, name `SUPABASE_PUBLISHABLE_KEY`, value: the **publishable** key from the Supabase dashboard's API keys page. It starts with `sb_publishable_`, or it's the legacy key labelled `anon`. Never the secret key (`sb_secret_`) or the legacy `service_role` key, which sit on the same page; the Worker refuses both. Paste it straight into the field, never into a file, the terminal or a chat.
+6. Settings → Triggers → Cron Triggers → add `17 6 * * *` (daily at 06:17 UTC).
+7. Settings → Observability: turn on Workers Logs.
+
+**Check the first run:**
+1. Trigger the scheduled event from the dashboard (the cron trigger's test option, if it has one), or wait for the first 06:17 UTC run.
+2. The Worker's logs show `keep-alive ok: 401 42501` (or `403 42501`), and the run isn't marked as failed.
+   Open that run's log and trace entry, and check that the `apikey` header's value isn't recorded. If it is, turn traces off and keep only logs.
+3. The Supabase dashboard's API request count for that time shows the request.
+4. Remove the (check on first use) marks here, note the date, and record the deployed commit in [manual-config.md](manual-config.md#cloudflare-worker-keep-alive-adr-0018).
+
+**First two weeks after deploying:** check the Supabase dashboard's request counts every few days, and watch for Supabase's pause-warning email. Nobody has verified yet that a denied query counts as activity. If a warning arrives, restore the project if it paused. Then the fallback is an api-lane PR that adds a dedicated keep-alive table with no client data and a narrow, documented anon exception. Tick the keep-alive item in [STATUS](STATUS.md) only after two weeks without a warning.
+
+**Updating:** a merged change to `workers/` isn't live until you paste it again (Deploy, steps 1 and 4), copied from `origin/main`. Then record the commit in manual-config.
+
+**A failed run:**
+- `anon can read public.firms, or the key isn't the publishable key`: first check that the secret holds the publishable key (Deploy, step 5). If it does, anon can read a table it shouldn't: stop and check the grants and RLS before anything else.
+- `is a secret or service_role key`: the wrong key was pasted. Replace the secret with the publishable key (Deploy, step 5), then rotate the key that was pasted, since it left the Supabase dashboard.
+- `unexpected response 401`, or another 4xx: the key is wrong, rotated or revoked (Deploy, step 5, with the current publishable key), or the Data API or `public.firms` changed.
+- `unexpected response 540`, or any other 5xx: the project is paused or down. Restore it in the Supabase dashboard.
+- `must be set`: a variable or secret is missing (Deploy, step 5).
+- `request failed (network)`: check `SUPABASE_URL`, then check whether it happens again the next day.

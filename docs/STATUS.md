@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-03 (keep-alive Worker code, #40). Before that, 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -49,7 +49,7 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - [x] Licenses page, plus the "Most Compatible" tip on the help page (#36, merged 2026-12-03)
 - [ ] Weekly encrypted backup of files and data to R2, as a Cloudflare Worker cron job ([ADR 0018](decisions/0018-record-retention-backups-archive.md); until then the firm keeps the paper receipts)
 - [ ] Restore drill from an R2 backup, using the offline private key (ADR 0018)
-- [ ] Daily keep-alive as a Cloudflare Worker cron job, so the free-plan project doesn't pause after 7 days of low activity (ADR 0018)
+- [ ] Daily keep-alive as a Cloudflare Worker cron job, so the free-plan project doesn't pause after 7 days of low activity (ADR 0018). Code in #40 (`workers/keep-alive/`, [spec](tasks/2026-12-03-keep-alive-worker.md)), deployed by the owner from the [runbook](runbook.md#keep-alive-worker). Tick after deploy and two weeks without a pause warning.
 - [ ] Storage watch: warn at 700 MB of files and 350 MB of database (ADR 0018)
 - [ ] Yearly archive per client, built in the browser: photos, `index.csv`, `SHA256SUMS`, `README` (ADR 0018)
 - [ ] Stored photos cropped to the detected receipt plus a margin, keeping #35's sizing (ADR 0018)
@@ -166,7 +166,8 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - **Backups:** the mechanism is decided in [ADR 0018](decisions/0018-record-retention-backups-archive.md) (2026-12-03); ADR 0015 and 0007 carry notes. Follow-ups:
   - **Least-privilege backup credentials** (owner, 2026-12-03): replace the service-role key in the backup Worker with credentials that can read but never change anything: Supabase S3 access keys for the files and a read-only database role for the rows. Supabase documents S3 access keys as full access to all buckets, bypassing RLS, so first check for scoped read-only keys; otherwise use an S3 session token from a dedicated backup user's JWT with read-only storage policies (ADR 0018).
   - **CLAUDE.md rule 8:** add a line naming the backup Worker's secret as the one stated exception, which is also an exception to ADR 0015's Keys rule (owner-only file).
-  - **Worker code path:** pick the folder for the Worker code and make it owner-only in `lanes.toml` and CODEOWNERS before the first Worker PR.
+  - ✅ **Worker code path:** `workers/**`, owner-only in `lanes.toml` and CODEOWNERS (#40).
+  - **Keep-alive activity unverified:** anon is denied (`42501`), and it isn't known whether that counts as activity. For two weeks after deploying, check the Supabase request counts and watch for the pause-warning email. If one arrives, the fallback is an api-lane PR with a dedicated keep-alive table and a narrow anon exception (ADR 0018).
   - **Privacy statement:** name R2 as where encrypted backups live, and say deleted data leaves backups within 6 weeks.
   - **Runbook, Deletion requests:** once backups run, note that deleted data stays in R2 backups for up to 6 weeks.
 - **From #24 (Help):** `Verify`, `Waiting` and `ReceiptPage` still say "the owner", and `/verify` (where a user who lost their phone lands) has no Help link.
