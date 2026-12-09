@@ -32,7 +32,7 @@ export function AccountMenu() {
   return (
     <div className="shell-popover" {...menu.rootProps}>
       <button {...menu.buttonProps} className="shell-avatar" aria-label={t('account.label')}>
-        {letters || <Icon name="person" size={20} />}
+        <span className="shell-avatar-circle">{letters || <Icon name="person" size={20} />}</span>
       </button>
       <div id={menu.panelId} className="shell-menu shell-menu-end" hidden={!menu.open}>
         <LanguageChoice />

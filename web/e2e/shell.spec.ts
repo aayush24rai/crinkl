@@ -36,6 +36,11 @@ test('the bottom tabs show on a phone and the sidebar does not', async ({ page }
   await expect(sidebar(page)).toBeHidden();
   await expect(page.getByRole('searchbox', { name: 'Search' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Search (coming soon)' })).toBeVisible();
+  // The active tab is colour only (--primary), as in the mockup.
+  const active = tabs(page).locator('[aria-current="page"]');
+  await expect(active).toHaveText('Clients');
+  await expect(active).toHaveCSS('color', 'rgb(5, 122, 85)');
+  await expect(active).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   // No horizontal scroll at phone width.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -63,6 +68,21 @@ test('shell touch targets are at least 44px at phone width', async ({ page }, te
   const rows = page.getByRole('main').getByRole('link');
   await expect(rows).toHaveCount(6);
   for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('the shell has its own text style and existing pages keep theirs', async ({ page }) => {
+  await start(page);
+  // The shell's parts: 16px, normal line-height, --ink (the mockups).
+  for (const part of ['header.shell-topbar', page.viewportSize()!.width >= 1024 ? 'aside.shell-sidebar' : 'nav.shell-tabs']) {
+    await expect(page.locator(part)).toHaveCSS('font-size', '16px');
+    await expect(page.locator(part)).toHaveCSS('line-height', 'normal');
+    await expect(page.locator(part)).toHaveCSS('color', 'rgb(15, 31, 26)');
+  }
+  // The Clients page isn't restyled until PR 2: still 17px/1.5 in the legacy colour.
+  const legacy = page.locator('main.page');
+  await expect(legacy).toHaveCSS('font-size', '17px');
+  await expect(legacy).toHaveCSS('line-height', '25.5px');
+  await expect(legacy).toHaveCSS('color', 'rgb(28, 28, 26)');
 });
 
 test('Español is kept across a reload and sets <html lang>', async ({ page }) => {
