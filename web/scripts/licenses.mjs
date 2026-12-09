@@ -131,6 +131,15 @@ const EXTRAS = [
     source: 'https://musl.libc.org',
     file: `${VENDOR}/musl-COPYRIGHT`,
   },
+  // The self-hosted font. OFL.txt from the release zip; SHA-256 values in
+  // docs/tasks/2026-12-08-web-app-shell.md.
+  {
+    name: 'Plus Jakarta Sans',
+    version: '2.7.1',
+    license: 'OFL-1.1',
+    source: 'https://github.com/tokotype/PlusJakartaSans/releases/tag/2.7.1',
+    file: `${VENDOR}/PlusJakartaSans-OFL.txt`,
+  },
 ];
 
 function sourceUrl(pkg) {

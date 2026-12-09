@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../auth/session';
-import { AppShell } from '../ui';
+import { AppShell } from '../shell/AppShell';
 import './help.css';
 
 // For pages open without signing in (Help, Licenses): someone who lost their phone

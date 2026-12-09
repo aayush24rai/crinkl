@@ -21,10 +21,11 @@ describe('licenses page', () => {
     expect(fake.from).not.toHaveBeenCalled();
   });
 
-  test('a signed-in user sees it inside the header and nav', async () => {
+  test('a signed-in user sees it inside the shell', async () => {
     renderWith(fakeSupabase(), '/licenses');
     expect(await screen.findByRole('heading', { level: 1, name: HEADING })).toBeTruthy();
-    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 
   test('Help links to it', async () => {
@@ -81,6 +82,22 @@ describe('licenses page', () => {
     expect(has((t) => t.startsWith('musl as a whole is licensed under the following standard MIT license'))).toBe(true);
   });
 
+  test('it lists the self-hosted font, Plus Jakarta Sans 2.7.1, with its OFL-1.1 text', async () => {
+    const view = renderWith(fakeSupabase({ signedIn: false }), '/licenses');
+    await screen.findByRole('heading', { level: 1, name: HEADING });
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(items).toContain('Plus Jakarta Sans 2.7.1: OFL-1.1');
+    expect(screen.getByRole('link', { name: 'Plus Jakarta Sans' }).getAttribute('href')).toBe(
+      'https://github.com/tokotype/PlusJakartaSans/releases/tag/2.7.1',
+    );
+    const pres = [...view.container.querySelectorAll('pre')].map((p) => p.textContent ?? '');
+    expect(
+      pres.some((t) =>
+        /^Copyright 2020 The Plus Jakarta Sans Project Authors[\s\S]*SIL OPEN FONT LICENSE Version 1\.1[\s\S]*OTHER DEALINGS IN THE FONT SOFTWARE\.\n$/.test(t),
+      ),
+    ).toBe(true);
+  });
+
   test('it shows the full LGPL-3.0, GPL-3.0, Apache-2.0 and MIT texts', async () => {
     const view = renderWith(fakeSupabase({ signedIn: false }), '/licenses');
     await screen.findByRole('heading', { level: 1, name: HEADING });
@@ -110,7 +127,7 @@ describe('licenses data', () => {
       .sort();
     expect(npm).toEqual(production);
     expect(npm.length).toBeGreaterThan(30);
-    expect(data.components.filter((c) => 'extra' in c)).toHaveLength(17);
+    expect(data.components.filter((c) => 'extra' in c)).toHaveLength(18);
   });
 
   test('every component has a license, an https source and a non-empty text', () => {

@@ -11,7 +11,11 @@ import { CapturePage } from './capture/CapturePage';
 import { ClientsPage } from './clients/ClientsPage';
 import { HelpPage } from './help/HelpPage';
 import { ReceiptPage } from './receipts/ReceiptPage';
-import { AppShell, ErrorMessage, Page } from './ui';
+import { SettingsPage } from './settings/SettingsPage';
+import { AppShell } from './shell/AppShell';
+import { MorePage } from './shell/MorePage';
+import { ReconcilePage, ReportsPage, StatementsPage } from './soon/pages';
+import { ErrorMessage, Page } from './ui';
 
 // Lazy, so the license texts are a separate same-origin chunk, not in the main bundle.
 const LicensesPage = lazy(() => import('./licenses/LicensesPage').then((m) => ({ default: m.LicensesPage })));
@@ -61,6 +65,11 @@ export function App() {
       <Route path="/receipts/:receiptId" element={<Tenant><ReceiptPage /></Tenant>} />
       <Route path="/archive" element={<Tenant><ArchivePage /></Tenant>} />
       <Route path="/account/password" element={<Tenant><PasswordPage required={false} /></Tenant>} />
+      <Route path="/statements" element={<Tenant><StatementsPage /></Tenant>} />
+      <Route path="/reconcile" element={<Tenant><ReconcilePage /></Tenant>} />
+      <Route path="/reports" element={<Tenant><ReportsPage /></Tenant>} />
+      <Route path="/settings" element={<Tenant><SettingsPage /></Tenant>} />
+      <Route path="/more" element={<Tenant><MorePage /></Tenant>} />
       <Route path="/help" element={<HelpPage />} />
       <Route path="/licenses" element={<LoadBoundary><Suspense fallback={<Page title="Loading…" />}><LicensesPage /></Suspense></LoadBoundary>} />
       <Route path="*" element={<Navigate to="/clients" replace />} />

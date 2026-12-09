@@ -1,0 +1,73 @@
+/* Design tokens from docs/design/2026-12-08-app-layout/ui-brief.md. The only file
+   with color values: everything else uses var(--…). Light mode only. */
+
+/* Self-hosted, served from the app's own origin (the CSP allows no other).
+   Plus Jakarta Sans 2.7.1, OFL-1.1: the variable TTF from Tokotype's release zip. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('./fonts/PlusJakartaSans-wght-2.7.1.ttf') format('truetype');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ink: #0f1f1a;
+  --text-2: #33463f;
+  --muted: #4f605a;
+  --muted-2: #5b6b65; /* the lightest text allowed, on white only */
+  --bg: #f6f9f7;
+  --surface: #ffffff;
+  --subtle: #f1f5f3;
+  --border: #e3ece7;
+  --border-input: #d3e0da;
+  --divider: #eef2f0;
+  --primary: #057a55;
+  --primary-strong: #03543f;
+  --tint: #e7f8ef;
+  --mint: #3ddc97; /* decoration only, never text on white */
+  --mint-on-ink: #a7f3d0;
+  --warn: #f59e0b; /* dots and borders only */
+  --warn-text: #92400e;
+  --warn-bg: #fef3c7;
+  --warn-row: #fffbeb;
+
+  /* From the mockups: nav hover, and text and rows on the ink hero. */
+  --nav-hover: #eef5f1;
+  --on-ink: #ffffff;
+  --on-ink-2: #c9d6d0;
+  --on-ink-row: rgba(255, 255, 255, 0.08);
+  --warn-on-ink: #fcd34d;
+
+  --r-sm: 10px;
+  --r-md: 12px;
+  --r-lg: 14px;
+  --r-xl: 16px;
+  --r-card: 20px;
+  --r-hero: 24px;
+  --r-pill: 999px;
+
+  --shadow-primary: 0 8px 20px rgba(5, 122, 85, 0.22);
+
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-title: 28px;
+  --fs-title-lg: 32px;
+  --fs-hero: 34px;
+  --fs-card: 17px;
+  --fs-body: 15px;
+  --fs-body-sm: 14px;
+  --fs-small: 13px;
+  --fs-xs: 12px;
+  --fs-tab: 11px;
+  --fs-pill: 10px;
+  --fw-regular: 400;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-extrabold: 800;
+  --tracking-title: -0.03em;
+
+  --sidebar-width: 248px;
+  --content-max: 1160px;
+  --tap: 44px;
+  --tabbar-height: 72px;
+}
