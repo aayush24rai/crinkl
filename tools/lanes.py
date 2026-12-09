@@ -3,7 +3,8 @@
 Standard library only. Used by:
 - the lane guard hook (PreToolUse in .claude/settings.json): `lanes.py hook`
 - the CI lane scope check, which runs the base branch's copy: `lanes.py check-diff`
-- tools/lane-session.sh: `lanes.py launch-check <lane>` and `lanes.py reuse-check`
+- tools/lane-session.sh: `lanes.py launch-check <lane>`, `lanes.py reuse-check` and
+  `lanes.py config-check`
 
 Every error fails closed: the hook blocks, and CI fails.
 """
@@ -239,6 +240,30 @@ def _run_reuse_check(config_path: Path, stdin: TextIO) -> int:
     return 1 if hits else 0
 
 
+# The only keys a lane worktree's own git config (config.worktree) may hold: the ones
+# tools/lane-session.sh writes on every run (bot push URL, credential helpers, identity).
+WORKTREE_CONFIG_KEYS = frozenset(
+    {
+        "remote.origin.pushurl",
+        "credential.helper",
+        "credential.https://github.com.helper",
+        "user.name",
+        "user.email",
+    }
+)
+
+
+def _run_config_check(config_path: Path, stdin: TextIO) -> int:
+    """Fail if `git config --null --name-only --list` output on stdin has any other key."""
+    load_config(config_path)  # fail closed on a broken lanes.toml, like the other checks
+    # NUL-separated: a subsection may hold any other control character, so splitting
+    # on line breaks could cut one bad key into allowed ones.
+    extra = sorted({k for k in stdin.read().split("\0") if k and k not in WORKTREE_CONFIG_KEYS})
+    for key in extra:
+        print(f"unexpected git config key: {key!r}", file=sys.stderr)
+    return 1 if extra else 0
+
+
 def _run_launch_check(config_path: Path, lane: str) -> int:
     config = load_config(config_path)
     if lane not in config.lanes or not config.lanes[lane].active:
@@ -265,6 +290,8 @@ def main(
     launch.add_argument("lane")
     reuse = sub.add_parser("reuse-check", help="fail if any NUL-separated path is owner-only")
     reuse.add_argument("--config", type=Path, required=True)
+    cfg = sub.add_parser("config-check", help="fail on a git config key the launcher didn't write")
+    cfg.add_argument("--config", type=Path, required=True)
     args = parser.parse_args(argv)
 
     if args.command == "hook":
@@ -274,6 +301,8 @@ def main(
     try:
         if args.command == "reuse-check":
             return _run_reuse_check(args.config, stdin)
+        if args.command == "config-check":
+            return _run_config_check(args.config, stdin)
         return _run_launch_check(args.config, args.lane)
     except LaneError as exc:
         print(exc, file=sys.stderr)

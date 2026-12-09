@@ -9,8 +9,9 @@
 # 2. Creates (or reuses) .claude/worktrees/<lane>-<slug> on branch <lane>/<slug>
 #    from origin/main. A reused branch or worktree must not hold changes to owner-only
 #    paths or extra git config from an earlier session.
-# 3. Makes that worktree push over HTTPS with only the bot token. The push URL and
-#    credential helpers are set in the worktree's own config; empty helper entries
+# 3. Makes that worktree push over HTTPS with only the bot token, and commit as the bot
+#    with its noreply address. The push URL, credential helpers, user.name and
+#    user.email are set in the worktree's own config; empty helper entries
 #    reset every inherited helper (osxkeychain included), so git can't fall back to
 #    the owner's credentials. The main checkout's config is unchanged, apart from
 #    turning on extensions.worktreeConfig.
@@ -28,6 +29,12 @@ die() {
 # An active venv or UV_* setting in the owner's shell would change which Python the
 # checks below, and the session's lane guard hook, run on.
 unset VIRTUAL_ENV CONDA_PREFIX
+# Git identity, config or repository variables from the owner's shell would override the
+# worktree's own config and paths below, for this script's git calls and the session.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL \
+  GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM \
+  GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE
 while IFS= read -r var; do unset "$var"; done < <(compgen -e | grep '^UV_' || true)
 
 [ $# -eq 2 ] || die "usage: tools/lane-session.sh <lane> <slug>"
@@ -51,8 +58,11 @@ bot=$(lanes launch-check "$lane") || die "'$lane' is not an active lane"
 token=$(security find-generic-password -s crinkl-bot-token -w 2>/dev/null) ||
   die "no Keychain item 'crinkl-bot-token' (see docs/tasks/2026-11-28-phase-0-3-agent-infrastructure.md)"
 [ -n "$token" ] || die "Keychain item 'crinkl-bot-token' is empty"
-login=$(GH_TOKEN=$token gh api user -q .login 2>/dev/null) || die "GitHub rejected the bot token"
+whoami=$(GH_TOKEN=$token gh api user -q '"\(.login) \(.id)"' 2>/dev/null) || die "GitHub rejected the bot token"
+login=${whoami% *}
+bot_id=${whoami##* }
 [ "$login" = "$bot" ] || die "the token belongs to '$login', not '$bot'"
+[[ $bot_id =~ ^[0-9]+$ ]] || die "GitHub returned no numeric id for '$bot'"
 
 # Any worktree can repoint the shared hook at its own .venv with `pre-commit install`.
 hook_python=$(sed -n 's/^INSTALL_PYTHON=//p' "$common/hooks/pre-commit" 2>/dev/null || true)
@@ -94,10 +104,8 @@ if [ "$reused" = 1 ]; then
   # The worktree's own config may only hold the keys this script writes.
   cfg="$(g rev-parse --path-format=absolute --git-dir)/config.worktree"
   if [ -e "$cfg" ]; then
-    extra=$(git config --file "$cfg" --name-only --list | grep -vxF \
-      -e remote.origin.pushurl -e credential.helper -e credential.https://github.com.helper ||
-      true)
-    [ -z "$extra" ] || die "unexpected git config in $cfg: $(echo "$extra" | tr '\n' ' ')"
+    git config --file "$cfg" --null --name-only --list | lanes config-check ||
+      die "unexpected git config in $cfg; review it in an owner session"
   fi
   # Every path changed on the branch (committed or not) or untracked (ignored or not)
   # goes through the same case-insensitive owner_only matcher as the hook.
@@ -110,6 +118,16 @@ if [ "$reused" = 1 ]; then
 fi
 
 g config --worktree --replace-all remote.origin.pushurl "$push_url"
+# Commits are the bot's too, with its noreply address (worktree config beats global).
+g config --worktree --replace-all user.name "$bot"
+g config --worktree --replace-all user.email "$bot_id+$bot@users.noreply.github.com"
+# author.* and committer.* (in any config file) beat user.*, so check what git will use.
+want="$bot <$bot_id+$bot@users.noreply.github.com>"
+for var in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  ident=$(g var "$var") || die "git can't work out $var in $wt"
+  ident=${ident% * *} # drop the timestamp and time zone
+  [ "$ident" = "$want" ] || die "$var in $wt is '$ident', not '$want' (author.* or committer.* config?)"
+done
 # Rewrite the helper list from scratch on every run. Order matters: both resets
 # must come before the bot helper, or a later reset would drop it.
 g config --worktree --unset-all credential.helper || true

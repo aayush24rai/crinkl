@@ -33,6 +33,7 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 ## GitHub: bot account `crinkl-bot`
 
 - 2FA on. Write collaborator on `crinkl` only.
+- Email settings: "Keep my email addresses private" is on (owner, 2026-12-08). Lane commits use the bot's noreply address, `<id>+crinkl-bot@users.noreply.github.com`, which `tools/lane-session.sh` sets in each lane worktree's own config.
 - Token: a classic PAT with the `public_repo` scope only, no `workflow` scope. Created 2026-11-28 with a 30-day expiry. **Renew by 2026-12-27.** A fine-grained token isn't possible for a collaborator on another user's personal repo.
 - The token is stored in the owner's macOS Keychain under service `crinkl-bot-token`, account `crinkl-bot`. Read only by `tools/lane-session.sh`.
 
