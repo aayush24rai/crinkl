@@ -2,6 +2,8 @@
 
 Reference for the UI redesign: [ui-brief.md](ui-brief.md), owner-approved 2026-12-08. The web lane's spec for PR 1 is [docs/tasks/2026-12-08-web-app-shell.md](../../tasks/2026-12-08-web-app-shell.md).
 
+The signed-out landing page has its own brief, [landing-brief.md](landing-brief.md) (owner-approved 2026-12-08), and spec, [docs/tasks/2026-12-08-web-landing.md](../../tasks/2026-12-08-web-landing.md). Where the spec differs from the brief, the spec wins: the contact link, the Spanish and "history" copy changes, and keeping the mockup's "your firm" wording.
+
 | File | Shows |
 |---|---|
 | `Main.html` | Desktop home: sidebar, top bar, the "To review" card, Needs attention, the Coming soon matching card, recent receipts |
@@ -10,6 +12,7 @@ Reference for the UI redesign: [ui-brief.md](ui-brief.md), owner-approved 2026-1
 | `AddReceipts.html` | Desktop add and review: the batch list, the photo, "Check what we read" with a field the OCR is unsure about |
 | `PhoneHome.html` | Phone home with the bottom tab bar and the raised Add button |
 | `PhoneAdd.html` | Phone add receipts: camera frame, Take photo, Choose from library |
+| `Landing.html` | Signed-out landing page at `/`: top bar with section links, language switch and Sign in; hero with the drawn phone and review card; How it works; For tax firms; Privacy and security; Coming soon matching; footer. Its two "Get in touch" links point to the project's GitHub page (owner decision 2026-12-08; the original used an email address, which stays out of this public repo). |
 
 **What's in each mockup:**
 - The `.html` files hold the exact colors, sizes and spacing.
