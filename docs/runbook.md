@@ -140,7 +140,7 @@ A Cloudflare Worker named `crinkl-keep-alive` runs once a day. It sends one Post
 7. Settings → Observability: turn on Workers Logs.
 
 **Check the first run:**
-1. Trigger the scheduled event from the dashboard (the cron trigger's test option, if it has one), or wait for the first 06:17 UTC run.
+1. Wait for the first 06:17 UTC run, and find it in the Worker's Observability → Logs. The editor's Schedule test can't reach the Worker once the `workers.dev` route is off (noted 2026-12-08), so don't use it for this check.
 2. The Worker's logs show `keep-alive ok: 401 42501` (or `403 42501`), and the run isn't marked as failed.
    Open that run's log and trace entry, and check that the `apikey` header's value isn't recorded. If it is, turn traces off and keep only logs.
 3. The Supabase dashboard's API request count for that time shows the request.
@@ -157,3 +157,21 @@ A Cloudflare Worker named `crinkl-keep-alive` runs once a day. It sends one Post
 - `unexpected response 540`, or any other 5xx: the project is paused or down. Restore it in the Supabase dashboard.
 - `must be set`: a variable or secret is missing (Deploy, step 5).
 - `request failed (network)`: check `SUPABASE_URL`, then check whether it happens again the next day.
+
+## Monthly ops checklist
+
+Once a month, the owner does the following. This is Release 1's backup: a monthly manual export, which replaces the automatic R2 backup until the MVP (owner decision 2026-12-08, [ADR 0018](decisions/0018-record-retention-backups-archive.md)). The firm keeps the paper receipts until that backup runs.
+
+**What it covers, and what it doesn't:**
+- Each archive holds one client's confirmed receipts for one receipt year.
+- It doesn't hold drafts, clients with no receipts, or a receipt dated in another year. For example, a prior-year receipt entered in January is in the prior year's archive, not this year's.
+- Nothing re-imports an archive into Supabase. After a Supabase loss, the exports are the firm's record, and the app's data would have to be re-entered.
+- Open questions (owner): which years to export each month, who signs in to run it, and how long exports are kept. See [STATUS](STATUS.md#deferred-and-follow-ups).
+
+**Where:** client receipts must never be readable by an agent session (CLAUDE.md rule 2). Do steps 1–3 where no agent session can reach the files, such as a separate macOS user or another computer, not the user account that runs lane sessions.
+
+1. **Export.** In Chrome or Edge, sign in as a firm member and download each client's current-year archive (Download yearly archive on the archive page). The archive is built under RLS, so it needs a firm member's account with MFA.
+2. **Verify.** Unzip each archive and run `shasum -a 256 -c SHA256SUMS` in its folder (`sha256sum -c SHA256SUMS` on Linux). Every line must say `OK`. If one doesn't, download that archive again.
+3. **Store encrypted.** Encrypt each ZIP on that computer before it goes anywhere, and keep it only in owner-controlled storage. An unencrypted archive never goes to a cloud drive or any other outside service (ADR 0015). Then delete the unzipped folder and every unencrypted copy, including the one in Downloads. Record in [manual-config.md](manual-config.md), by name only, where the exports are kept and where their encryption key or password is kept.
+4. **Storage.** In the Supabase dashboard, check file storage use against the free plan's 1 GB limit. At 700 MB, warn the firm (ADR 0018 decision 1: revisit the plan with the firm).
+5. **Keep-alive.** In the keep-alive Worker's Observability → Logs, check that the daily runs show `keep-alive ok: 401 42501` (or `403 42501`) ([Keep-alive Worker](#keep-alive-worker)). If they fail, or a Supabase pause warning arrived, follow ADR 0018's keep-alive fallback.

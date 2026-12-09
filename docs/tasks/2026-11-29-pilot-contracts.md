@@ -1,7 +1,7 @@
 # Pilot contract: tables, storage, RLS, accounts, lanes
 
 **Date:** 2026-11-29
-**Status:** approved (owner scaffold PR, `docs/tasks/2026-11-29-pilot-scaffold.md`). Amended 2026-11-29 (#10 departures), 2026-12-01 (payment fields), 2026-12-02 (text limits, blank vendor, edit conflict, auto-crop, Help page) and 2026-12-03 (the Amex prefill rule as built in #18), owner-approved.
+**Status:** approved (owner scaffold PR, `docs/tasks/2026-11-29-pilot-scaffold.md`). Amended 2026-11-29 (#10 departures), 2026-12-01 (payment fields), 2026-12-02 (text limits, blank vendor, edit conflict, auto-crop, Help page) and 2026-12-03 (the Amex prefill rule as built in #18; stored-photo sizing and the photo check, #35; the public Licenses page, #36; the stored photo cropped to the detected receipt, #38), owner-approved.
 **Applies to:** the api lane (`supabase/migrations/`, `supabase/tests/`) and the web lane (`web/`). Source: [ADR 0015](../decisions/0015-pilot-stack.md).
 
 This is the shared contract both lanes build against. It is owner-only (`lanes.toml`, CODEOWNERS): a lane that needs it changed proposes the change in its PR description, and the owner edits this file.
@@ -14,8 +14,11 @@ This is the shared contract both lanes build against. It is owner-only (`lanes.t
 - **2026-12-02, owner decision (#25):** text limits. Firm and client names need a non-whitespace character and at most 200 characters; vendor at most 200. See [Tables](#tables). Migration `20261202120000_text_limits.sql`, applied to the hosted project on 2026-12-02 ([spec](2026-12-02-api-text-limits.md)).
 - **2026-12-02, owner decision (#28):** a blank vendor is rejected: `vendor` is null or contains a non-whitespace character. Existing blank vendors, confirmed ones included, became null. See [Tables](#tables). Migration `20261202130000_vendor_not_blank.sql`, applied on 2026-12-02 after #26's web build was live ([spec](2026-12-02-api-empty-vendor.md)).
 - **2026-12-02, owner decision (#27):** edit conflict on receipts, an optimistic check on `updated_at` in the client. No database change. See the web lane under [Who builds what](#who-builds-what) ([spec](2026-12-02-web-edit-conflict.md)).
-- **2026-12-02, owner decision (#23):** auto-crop sets the area OCR reads only; the uploaded photo stays whole unless staff crop by hand. See [Upload order](#upload-order-web-lane) and the web lane ([spec](2026-12-02-web-auto-crop.md)).
-- **2026-12-02, owner decision (#24):** a public Help page at `/help`, the only page open in every sign-in state. See the web lane ([spec](2026-12-02-web-help-page.md)).
+- **2026-12-02, owner decision (#23):** auto-crop sets the area OCR reads only; the uploaded photo stays whole unless staff crop by hand. See [Upload order](#upload-order-web-lane) and the web lane ([spec](2026-12-02-web-auto-crop.md)). _Superseded 2026-12-03 by #38 (below): the stored photo is cropped to the detected receipt._
+- **2026-12-02, owner decision (#24):** a public Help page at `/help`, the only page open in every sign-in state. See the web lane ([spec](2026-12-02-web-help-page.md)). _Since 2026-12-03, `/licenses` is open too (#36, below)._
+- **2026-12-03, owner decision (#35):** the stored photo is sized for about 8 px per mm on the receipt (640 px across an assumed 80 mm receipt), with a 1600 px floor and a 4000 px cap on the long side, within the 2 MB bucket limit. Confirm needs a ticked "The photo shows the whole receipt and every number is readable" check, which is UI only and not stored. See [Storage](#storage) and the web lane ([spec](2026-12-03-web-legibility.md)).
+- **2026-12-03, owner decision (#36):** a public Licenses page at `/licenses`, open in every sign-in state like `/help`, listing the third-party components shipped to the browser with their license texts. See the web lane ([spec](2026-12-03-web-licenses.md)).
+- **2026-12-03, owner decision (#38, reversing the #23 entry above):** when the app finds the receipt and staff haven't cropped by hand, the stored photo is the detected paper box plus 4% of the photo on each side, clamped to the photo. A manual crop wins. The whole photo is stored only when nothing is found or staff choose "Use whole photo". Density is judged on the paper alone. OCR still reads the paper box plus 2%. See [Storage](#storage), [Upload order](#upload-order-web-lane) and the web lane ([spec](2026-12-03-web-crop-stored.md)).
 
 ## Tables
 
@@ -56,7 +59,7 @@ Beyond primary keys and unique constraints:
 
 ## Storage
 
-- One **private** bucket, `receipts`, created in a migration: `public = false`, `allowed_mime_types = ['image/jpeg']`, `file_size_limit = 2097152` (2 MB). Processed images are about 100–300 KB.
+- One **private** bucket, `receipts`, created in a migration: `public = false`, `allowed_mime_types = ['image/jpeg']`, `file_size_limit = 2097152` (2 MB). Processed images are about 0.2–2 MB; a detected receipt is stored cropped to its box plus 4%, sized for about 8 px/mm on the paper (see the [crop-stored spec](2026-12-03-web-crop-stored.md), 2026-12-03).
 - Object name: `{firm_id}/{client_id}/{receipt_id}.jpg`, the same string as `receipts.storage_path`.
 - Reads use signed URLs that expire in **300 seconds or less**. No public URLs.
 - An object exists only for a `draft` or `confirmed` receipt row with the same `storage_path`, and a confirmed receipt always has its object (except through a rare race between confirming and deleting the photo, a known #10 gap; see the 2026-11-29 journal). The policies enforce it: uploads need the draft row first; a row can be deleted only once its photo is gone; a receipt can be confirmed only once its photo exists.
@@ -154,7 +157,7 @@ Text limits and blank vendor (2026-12-02): `08_text_limits.test.sql` and `09_ven
 2. Generate `receipt_id` with `crypto.randomUUID()`.
 3. Insert the `receipts` row as `draft` with its `storage_path`.
 4. Upload the processed JPEG to that path (no upsert).
-5. Run OCR on the reading area (the auto-crop box, or the whole photo; a manual crop replaces it) and save the prefilled fields (vendor, date, total, payment method, card brand, card last 4); staff fix them, choose a payment method, and set `confirmed`, which locks the receipt.
+5. Run OCR on the reading area (the detected receipt box plus 2%, or the whole photo; a manual crop replaces it) and save the prefilled fields (vendor, date, total, payment method, card brand, card last 4); staff fix them, choose a payment method, and set `confirmed`, which locks the receipt.
 6. If the upload fails, delete the row. If the photo did land (the error came after the write), delete the photo first, then the row.
 
 **Deleting a draft:** delete the photo first, then the row (the storage delete policy needs the draft row). A confirmed receipt can't be deleted by staff.
@@ -178,7 +181,9 @@ Text limits and blank vendor (2026-12-02): `08_text_limits.test.sql` and `09_ven
     - Types in `web/src/lib/types.ts`, and unit tests for the prefill parser on synthetic strings only.
   - Text limits (2026-12-02, #26): client name and vendor inputs have `maxLength` 200 and are trimmed before saving; an empty client name sends no insert; a blank vendor is sent as null, never `''`; a `23514` error shows a constant plain message that never repeats the typed value or PostgREST's `details`.
   - Edit conflict (2026-12-02, #27): `saveDraft` filters on `id`, `status = 'draft'` and the loaded `updated_at`. When no row is updated, staff see "This was changed somewhere else. Reload to see the latest." and keep what they typed. After a save the page holds the returned row. Checked in the client only, so it guards against accidents, not a hostile client.
-  - Auto-crop (2026-12-02, #23): when a photo is added, the app finds the receipt in a small in-memory copy. The box limits the area OCR reads only; the uploaded photo stays whole unless staff crop by hand, and a manual crop applies to both. When detection is unsure, fails or takes over 10 s, OCR reads the whole photo.
+  - Auto-crop (2026-12-02, #23; stored crop 2026-12-03, #38): when a photo is added, the app finds the receipt in a small in-memory copy. OCR reads the box plus 2%. The uploaded photo is the box plus 4% of the photo on each side, clamped; staff see this "Kept area" outlined before upload. A manual crop applies to both. When detection is unsure, fails or takes over 10 s, or staff choose "Use whole photo", OCR reads the whole photo and the whole photo is stored.
+  - Legibility (2026-12-03, #35): the stored photo is sized for about 8 px/mm across the paper, within a 1600 px floor, a 4000 px cap and the 2 MB limit. Confirm needs the ticked photo check (UI only, not stored).
+  - Licenses (2026-12-03, #36): `/licenses` opens without signing in, like `/help`. It makes no table queries, and its texts are a same-origin lazy chunk.
   - Help (2026-12-02, #24): `/help` opens without signing in. It makes no table queries, shows no firm data, and has no names, email addresses, phone numbers or URLs.
 - **owner:**
   - The hosted project's auth settings in the dashboard: sign-ups off, anonymous sign-ins off, OAuth off, TOTP on with at most 1 factor per user, secure password change off, require current password on, minimum password length 12, GraphQL off. The Supabase AI assistant and any data sharing with AI providers off in the organization settings.
