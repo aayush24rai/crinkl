@@ -4,10 +4,9 @@
 
 Built by Aayush Rai ([@aayush24rai](https://github.com/aayush24rai)). Crinkl is an independent, open-source project, built for a pilot with a small tax firm.
 
-<!-- Replace THUMBNAIL_URL and GIF_URL with media hosted outside the repo (for example GitHub attachment URLs): CI blocks image files in the repo. Synthetic receipts only. -->
-![Crinkl app screenshot](THUMBNAIL_URL)
+![Crinkl app screenshot](https://github.com/user-attachments/assets/d845cb92-8ee5-4c4b-acd7-8065e072470d)
 
-![Capturing a receipt on a phone](GIF_URL)
+![Capturing a receipt on a phone](https://github.com/user-attachments/assets/11d97834-cf46-492d-bcb5-f2d854eaa925)
 
 ## The problem
 
