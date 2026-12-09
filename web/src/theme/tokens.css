@@ -34,6 +34,7 @@
 
   /* From the mockups: nav hover, and text and rows on the ink hero. */
   --nav-hover: #eef5f1;
+  --surface-translucent: rgba(255, 255, 255, 0.8); /* the desktop top bar */
   --on-ink: #ffffff;
   --on-ink-2: #c9d6d0;
   --on-ink-row: rgba(255, 255, 255, 0.08);
@@ -54,6 +55,7 @@
   --fs-title-lg: 32px;
   --fs-hero: 34px;
   --fs-card: 17px;
+  --fs-base: 16px; /* the shell's own text; existing pages keep 17px until PR 2 */
   --fs-body: 15px;
   --fs-body-sm: 14px;
   --fs-small: 13px;
@@ -69,5 +71,9 @@
   --sidebar-width: 248px;
   --content-max: 1160px;
   --tap: 44px;
-  --tabbar-height: 72px;
+  /* The phone tab bar: 10px + the raised Add tab (46px) + the 1px border, then its
+     bottom padding. The mockup's 26px stands in for the home indicator, so a real
+     safe-area inset replaces it instead of adding to it. */
+  --tabbar-height: 57px;
+  --tabbar-bottom: max(26px, env(safe-area-inset-bottom));
 }

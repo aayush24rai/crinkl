@@ -29,6 +29,12 @@ export const en = {
   'switcher.loading': 'Loading…',
   'switcher.error': 'Could not load clients.',
   'switcher.empty': 'No clients yet.',
+  'switcher.find': 'Find a client',
+  'switcher.findPlaceholder': 'Type a client name',
+  'switcher.recent': 'Recent',
+  'switcher.allGroup': 'Clients',
+  'switcher.noMatch': 'No clients match.',
+  'switcher.results': 'Results: {count}',
 
   'topbar.help': 'Help',
 

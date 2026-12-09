@@ -68,6 +68,7 @@
 .soon-hero .soon-computer {
   margin-top: 4px;
   font-size: var(--fs-small);
+  line-height: normal;
   font-weight: var(--fw-semibold);
   color: var(--mint-on-ink);
 }
