@@ -29,6 +29,30 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
   - Receipts arrive as original paper in a box covering months. Staff will photograph them with phones.
   - Results are kept for records and entered into QuickBooks by firm staff.
 
+### Pilot firm facts (owner, 2026-12-08)
+
+- **Size:** 60 to 80 clients, with hundreds of receipts per client per year: more than 20,000 receipts a year.
+- **Who does the work:** firm staff do all of it. Clients don't use any software. They hand over paper receipts in person and send bank statements as PDFs by email.
+- **Books:** the firm keeps every client's books in QuickBooks, including payroll and assets. The owner believes it's QuickBooks Desktop; to confirm.
+- **Today's process:**
+  - Receipts are cut out, taped onto sheets of paper and kept in binders, years of them per client.
+  - Each receipt is matched to the bank statement by hand, and marked verified with a pen or highlighter.
+- **Unreadable receipts:** some receipts can't be read. Staff keep them and work out the details later from other evidence.
+
+**Consequences** (proposals, not decisions):
+- **Release 2 as planned fits the real workflow:** PDF statement upload plus matching is the work the firm does by hand today.
+- **Proposed: defer QuickBooks integration.** QuickBooks Desktop has no cloud REST API like QuickBooks Online's, so the planned QuickBooks Online connection (v0.2, under Requirements and Decisions below) and write-back (v0.3) may not apply to this firm. At most, an export that QuickBooks Desktop can import, later. The roadmap is unchanged until the firm confirms its edition.
+- **Proposed: storage.** More than 20,000 receipts a year is about 3 to 16 GB a year, depending on photo size (150 to 784 KB), far beyond the Supabase free plan's 1 GB that ADR 0015 and ADR 0018 assumed. ADR 0020 (a draft in PR #50) proposes moving photos to R2.
+- **Proposed requirement: an "Unreadable, verified by staff" path.** Today Confirm needs the "every number is readable" check (#35), which would block staff on these receipts. The on-screen hint today says to delete an unreadable receipt and take the photo again. It needs a design before it's built. The outline so far:
+  - the photo is kept;
+  - the values are entered from other evidence;
+  - a note is required;
+  - a clear flag shows in exports, the yearly archive and matching.
+
+  An unreadable photo probably doesn't meet Rev. Proc. 97-22's legibility standard (§4.01(3)), so the design should also say whether the firm keeps the paper for these receipts. Backlog: UI PR 2 or Release 2.
+- **Proposed: the Clients page scales to 80 clients.** A table instead of today's card list, in UI PR 2. It keeps today's name search, perhaps with #49's accent-insensitive matching.
+- **Open questions for the firm** are under [Open questions](#open-questions): the QuickBooks edition, old binders, and the number of staff.
+
 ## Goals and success criteria
 
 **Goals**
@@ -181,7 +205,11 @@ Existing tools cover receipt capture and basic matching, but they fit this work 
 - **QuickBooks write-back in v0.3:** attaching receipts to matched transactions and creating cash expense entries. Proposed, not confirmed.
 - **Client upload links in a later version:** proposed, not confirmed.
 - **Bank PDF layouts:** which banks' statement layouts to support first (Phase 2.1).
-- **QuickBooks import:** can a QuickBooks-importable CSV export cover v0.1? Verify QuickBooks Online's current bank-transaction and expense import formats, with their columns and limits, against Intuit's own docs before deciding.
+- **Pilot firm questions** (owner, 2026-12-08; see [Pilot firm facts](#pilot-firm-facts-owner-2026-12-08)):
+  - Which QuickBooks edition does the firm use: Desktop or Online?
+  - Should the old binders be digitized? That would add years of receipts per client, which affects storage (ADR 0020, a draft in PR #50).
+  - How many staff will use Crinkl?
+- **QuickBooks import:** can a QuickBooks-importable CSV export cover v0.1? The pilot firm may use QuickBooks Desktop (to confirm), whose import formats differ from QuickBooks Online's. Verify the formats for the firm's edition once it's confirmed. Verify QuickBooks Online's current bank-transaction and expense import formats, with their columns and limits, against Intuit's own docs before deciding.
 - **Name redaction:** redacting personal names conflicts with vendors named after people ("Mike Chen Plumbing") and person-named ACH or Zelle payees. Needs eval cases.
 - **LLM for client data later:** which provider's terms a firm could accept.
 - **Search latency budget** for the 10,000-receipt test (Phase 5.9).
