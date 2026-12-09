@@ -10,6 +10,7 @@ import { Waiting } from './auth/Waiting';
 import { CapturePage } from './capture/CapturePage';
 import { ClientsPage } from './clients/ClientsPage';
 import { HelpPage } from './help/HelpPage';
+import { Home } from './landing/Home';
 import { ReceiptPage } from './receipts/ReceiptPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { AppShell } from './shell/AppShell';
@@ -49,6 +50,7 @@ function Tenant({ children }: { children: ReactNode }) {
 export function App() {
   return (
     <Routes>
+      <Route path="/" element={<Home />} />
       <Route path="/sign-in" element={<RequireState allow={['signed-out']}><SignIn /></RequireState>} />
       <Route
         path="/setup/authenticator"
