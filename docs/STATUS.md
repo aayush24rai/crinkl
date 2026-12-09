@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-08, evening (#30, #42, #43 and #44 merged; #43's migration applied to `crinkl-pilot`; UI redesign PR 1 started in the web lane; the Release 2 spike report waits for ADR 0019; a signed-out landing page is planned). Before that, 2026-12-08 (keep-alive Worker deployed; Release 1 backups become a monthly manual export; docs for #35 to #40; #30's licenses regenerated; #41 waits for the 14-day rule). Before that, 2026-12-03 (keep-alive Worker code, #40). Before that, 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-08, late (ADR 0020 drafted: receipt photos move to R2 before the firm's heavy use; a photo size task proposed). Before that, 2026-12-08, evening (#30, #42, #43 and #44 merged; #43's migration applied to `crinkl-pilot`; UI redesign PR 1 started in the web lane; the Release 2 spike report waits for ADR 0019; a signed-out landing page is planned). Before that, 2026-12-08 (keep-alive Worker deployed; Release 1 backups become a monthly manual export; docs for #35 to #40; #30's licenses regenerated; #41 waits for the 14-day rule). Before that, 2026-12-03 (keep-alive Worker code, #40). Before that, 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -134,6 +134,13 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
     - **Then PR 2:** restyle the existing screens and move their strings.
     - **After PR 1:** the signed-out landing page, which is designed, as its own web task.
 14. **Release 2 (statements and matching):** the spike report is saved outside the repo. It's added with ADR 0019.
+15. **Receipt photos to R2** ([ADR 0020](decisions/0020-receipt-photos-r2.md), Proposed 2026-12-08): the firm's volume (about 20,000 receipts a year) outgrows Supabase's 1 GB of files within one tax season. The ADR's rollout table splits owner steps from lane tasks. In short:
+    - The owner accepts the ADR and amends the contract.
+    - The owner adds the card and creates the bucket. The photo service is an owner PR in `web/functions/`.
+    - The api lane adds `photo_stored_at` and its function. The web lane switches the photo calls.
+    - The owner copies the existing photos. The whole move finishes before the firm is onboarded.
+    - Open owner question: pull the R2 backup forward, now that the card is added.
+    - In parallel, the web lane's smaller-photos task ([draft spec](tasks/2026-12-08-web-photo-size.md)), after the owner answers its three questions.
 
 ## Pilot scope
 
