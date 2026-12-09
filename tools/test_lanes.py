@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import shutil
 import subprocess
 from contextlib import redirect_stderr
@@ -416,3 +417,124 @@ def test_reuse_check_passes_lane_files() -> None:
     argv = ["reuse-check", "--config", str(CONFIG_FILE)]
     assert lanes.main(argv, stdin=io.StringIO(paths)) == 0
     assert lanes.main(argv, stdin=io.StringIO("")) == 0
+
+
+# --- config-check and the bot identity (launcher) -------------------------------------
+
+LAUNCHER = REPO / "tools" / "lane-session.sh"
+
+
+def test_config_check_passes_the_keys_the_launcher_writes() -> None:
+    keys = [
+        "remote.origin.pushurl",
+        "credential.helper",
+        "credential.https://github.com.helper",
+        "credential.https://github.com.helper",
+        "user.name",
+        "user.email",
+    ]
+    argv = ["config-check", "--config", str(CONFIG_FILE)]
+    assert lanes.main(argv, stdin=io.StringIO("\0".join(keys) + "\0")) == 0
+    assert lanes.main(argv, stdin=io.StringIO("user.name\0user.email\0")) == 0
+    assert lanes.main(argv, stdin=io.StringIO("")) == 0
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "user.signingkey",
+        "commit.gpgsign",
+        "core.hookspath",
+        "url.x.insteadof",
+        "include.path",
+        "author.email",
+        "committer.name",
+        "remote.origin.url",
+        "credential.https://evil.example.helper",
+        "credential.https://github.com.helperx",
+        "user.name\ruser.email",  # a line break inside a subsection is one key, not two
+    ],
+)
+def test_config_check_flags_any_other_key(key: str, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["config-check", "--config", str(CONFIG_FILE)]
+    assert lanes.main(argv, stdin=io.StringIO(f"user.name\0{key}\0")) == 1
+    assert f"unexpected git config key: {key!r}" in capsys.readouterr().err
+
+
+def test_launcher_sets_and_checks_the_bot_identity() -> None:
+    text = LAUNCHER.read_text()
+    assert 'g config --worktree --replace-all user.name "$bot"' in text
+    email = '"$bot_id+$bot@users.noreply.github.com"'
+    assert f"g config --worktree --replace-all user.email {email}" in text
+    assert "--null --name-only --list | lanes config-check ||" in text
+    assert "for var in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do" in text
+    assert 'ident=$(g var "$var")' in text
+
+
+def test_launcher_clears_git_variables_before_any_git_call() -> None:
+    code = [ln for ln in LAUNCHER.read_text().splitlines() if not ln.lstrip().startswith("#")]
+    first_git = next(i for i, ln in enumerate(code) if re.search(r"(^|[\s$(])git\s", ln))
+    unset_at = next(i for i, ln in enumerate(code) if ln.startswith("unset GIT_AUTHOR_NAME"))
+    assert unset_at < first_git
+    unset = ""
+    for ln in code[unset_at:]:
+        unset += ln.rstrip("\\")
+        if not ln.endswith("\\"):
+            break
+    names = set(unset.split()[1:])
+    expected = {"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"}
+    expected |= {"GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_DIR"}
+    expected |= {"GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"}
+    assert expected <= names, expected - names
+
+
+def _git_env(cwd: Path, home: Path, *args: str) -> str:
+    """Git with a fake HOME and no system config or identity variables."""
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
+    env |= {"GIT_CONFIG_NOSYSTEM": "1", "XDG_CONFIG_HOME": str(home / ".config")}
+    result = subprocess.run(  # noqa: S603 - fixed git argv in a temp repo
+        ["git", *args],  # noqa: S607
+        cwd=cwd,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+def test_worktree_identity_beats_the_global_one(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(
+        "[user]\n\tname = Owner\n\temail = owner@example.invalid\n[commit]\n\tgpgsign = false\n"
+    )
+    main, wt = tmp_path / "main", tmp_path / "wt"
+    main.mkdir()
+    _git_env(main, home, "init", "-q", "-b", "main")
+    _git_env(main, home, "commit", "-q", "--allow-empty", "-m", "owner")
+    _git_env(main, home, "config", "extensions.worktreeConfig", "true")
+    _git_env(main, home, "worktree", "add", "-q", "-b", "web/x", str(wt))
+    _git_env(wt, home, "config", "--worktree", "--replace-all", "user.name", "crinkl-bot")
+    email = "362503437+crinkl-bot@users.noreply.github.com"
+    _git_env(wt, home, "config", "--worktree", "--replace-all", "user.email", email)
+    _git_env(wt, home, "commit", "-q", "--allow-empty", "-m", "lane")
+
+    fmt = "--format=%an <%ae>|%cn <%ce>"
+    bot = f"crinkl-bot <{email}>"
+    assert _git_env(wt, home, "log", "-1", fmt) == f"{bot}|{bot}"
+    owner = "Owner <owner@example.invalid>"
+    assert _git_env(main, home, "log", "-1", fmt, "main") == f"{owner}|{owner}"
+    # The global file and the main checkout's own config are untouched.
+    assert "crinkl-bot" not in (home / ".gitconfig").read_text()
+    assert "crinkl-bot" not in (main / ".git" / "config").read_text()
+    keys = _git_env(wt, home, "config", "--worktree", "--null", "--name-only", "--list")
+    argv = ["config-check", "--config", str(CONFIG_FILE)]
+    assert lanes.main(argv, stdin=io.StringIO(keys)) == 0
+
+    # Why the launcher checks `git var`: author.* in any config file beats user.*.
+    with (home / ".gitconfig").open("a") as f:
+        f.write("[author]\n\temail = owner@example.invalid\n")
+    assert _git_env(wt, home, "var", "GIT_AUTHOR_IDENT").startswith(
+        "crinkl-bot <owner@example.invalid> "
+    )
