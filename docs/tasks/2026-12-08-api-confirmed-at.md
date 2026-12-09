@@ -1,7 +1,7 @@
 # Task: `receipts.confirmed_at` and a `receipt_date` range check (api lane)
 
 **Date:** 2026-12-08
-**Status:** approved (owner approved the plan in the api lane session, 2026-12-08: backfill from the audit log, falling back to `updated_at`)
+**Status:** done (owner approved the plan in the api lane session, 2026-12-08: backfill from the audit log, falling back to `updated_at`)
 **Risk:** high. A database migration that adds a column, two triggers and a check, and backfills locked confirmed receipts on the hosted project.
 
 ## Goal
@@ -69,8 +69,8 @@ Run from the repo root with Docker running: `web/node_modules/.bin/supabase db r
   - (c) the "keep `old.confirmed_at`" branch replaced by `null;`: 10 test 26 fails.
   - (d) a session-time-zone bound, `current_date + 1`: run at 00:51 UTC, 11 test 17 (UTC−12, today + 1 accepted) fails. Test 16 (UTC+14) catches it from 10:00 UTC, test 17 before 12:00 UTC, so it fails at any hour. Before the review fix this mutation passed the suite (reviewer finding).
 - [x] Must not change: every test in `01`–`09` passes; the only change to `01` is the new column (plan 102 → 104); the security definer set is unchanged (`01` passes).
-- [ ] Must not change: `git diff --name-only origin/main...HEAD` lists only the migration, the two new test files, `01_api_surface.test.sql` and this spec.
-- [ ] PR opened from `api/confirmed-at` after the reviewer and security-reviewer subagents ran.
+- [x] Must not change: `git diff --name-only origin/main...HEAD` lists only the migration, the two new test files, `01_api_surface.test.sql` and this spec (checked after the commit: exactly these five).
+- [x] PR opened from `api/confirmed-at` after the reviewer and security-reviewer subagents ran (#43; see Review below).
 
 ## Review
 - Reviewer: CHANGES NEEDED, then fixed. Should-fix: the UTC−12 "accepted" test rewrote an unchanged date, so the trigger skipped it and a session-time-zone bound passed between 00:00 and 09:59 UTC; d2 is now cleared first and mutation (d) is recorded. Nits fixed: 10 checks the range trigger after the re-run; the migration comment names the owner re-confirm case. Nit kept: the backfill's correlated `max(at)` has no `audit_log (row_id)` index, harmless at pilot volume (noted in the PR).
