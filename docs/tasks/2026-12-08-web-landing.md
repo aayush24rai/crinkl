@@ -53,6 +53,7 @@ Done means that `/`, signed out, matches [`Landing.html`](../design/2026-12-08-a
     - title: "Spanish on the way";
     - text: "The menus already switch to Spanish, and the screens are being translated one by one. Each browser remembers its language, and the data stays the same in either language."
   - **"Organized by client" card:** "Each client has their own receipts, filters and exports." There's no per-client history view.
+  - **"Ready exports" card (owner decision 2026-12-08):** "A spreadsheet of any client's confirmed receipts, or a full yearly archive with every photo." The CSV export has only confirmed receipts.
   - **Footer:**
     - no "Privacy" link, because there's no Privacy page yet;
     - "Licenses" goes to `/licenses`, which is reachable signed out;
@@ -105,28 +106,32 @@ Done means that `/`, signed out, matches [`Landing.html`](../design/2026-12-08-a
 ## Verification
 Run in `web/`. The e2e commands need `VITE_SUPABASE_URL=https://pilot-e2e.supabase.co VITE_SUPABASE_ANON_KEY=e2e-anon`.
 
-- [ ] `npm run typecheck && npm run lint && npm test && npm run build` pass. The i18n parity test passes with the new `landing.*` keys in both files.
-- [ ] Unit test (`Home`):
+- [x] `npm run typecheck && npm run lint && npm test && npm run build` pass. The i18n parity test passes with the new `landing.*` keys in both files. Evidence (2026-12-09, local): all four pass, 26 files and 514 unit tests, `i18n.test.tsx` included.
+- [x] Unit test (`Home`):
   - `loading` shows "Loading…" and not the landing page;
   - `signed-out` shows the landing `h1`;
   - `ready` navigates to `/clients`;
   - `needs-verify` ends on `/verify`;
   - `error` ends on `/clients` showing "Something went wrong".
-- [ ] e2e `web/e2e/landing.spec.ts`, in all three projects. Signed out:
+
+  Evidence (2026-12-09, local): `web/src/landing/Home.test.tsx`, 5 tests pass, each checking the heading and the path.
+- [x] e2e `web/e2e/landing.spec.ts`, in all three projects. Signed out:
   - `/` shows exactly one `h1`, "Every receipt, ready at tax time.";
   - Sign in (top bar, hero and footer) navigates to `/sign-in`;
   - Licenses in the footer opens `/licenses`;
   - both "Get in touch" links have `href` `https://github.com/aayush24rai/crinkl`;
   - there's no "Privacy" link in the footer;
   - the section links move to `#how`, `#firms` and `#privacy`.
-- [ ] e2e: the Español switch changes the `h1` to the Spanish text, sets `localStorage['crinkl.lang']` to `es`, and the page stays in Spanish after a reload.
-- [ ] e2e: on `/`, signed out, from navigation to `networkidle`, zero requests go to any origin other than `APP_ORIGIN`, the Supabase mock origin included.
-- [ ] e2e: at 390 x 844, `document.documentElement.scrollWidth <= window.innerWidth`, so there's no horizontal scroll. Every link and button in the header (logo, section links, language buttons, Sign in) is at least 44 px tall.
-- [ ] Edge case (e2e): signed out, `/archive` and an unknown path such as `/nope` both end on `/sign-in`.
-- [ ] Must not change (e2e): after `signIn(page)`, `/` ends on `/clients`. Every existing spec passes with only D10's change to `signIn`.
-- [ ] `npm run test:e2e` passes in full.
-- [ ] Screenshots of `/` at 1440 x 900 and 390 x 844, next to the mockup at the same sizes, rendered locally with outside requests blocked. Blocking applies to the app. Render the mockup with the self-hosted font file injected, or note in the PR that it fell back to system-ui. They're saved outside the repo, with their paths in the PR (images are blocked in the repo). Differences from the mockup are listed in the PR, and should be only D4's copy and D8's 44 px targets.
-- [ ] Copy check: the PR lists every visible English string next to the mockup's, and the only differences are D4's. No contact or real email address is added: `git diff origin/main | grep '^+' | grep -E '@[A-Za-z0-9.-]+\.[a-z]{2,}' | grep -v '@example\.test'` prints nothing.
+
+  Evidence (2026-12-09, local): 11 tests × 3 projects, 33 passed.
+- [x] e2e: the Español switch changes the `h1` to the Spanish text, sets `localStorage['crinkl.lang']` to `es`, and the page stays in Spanish after a reload. Evidence (2026-12-09, local): passes in all three projects.
+- [x] e2e: on `/`, signed out, from navigation to `networkidle`, zero requests go to any origin other than `APP_ORIGIN`, the Supabase mock origin included. Evidence (2026-12-09, local): passes in all three projects, with zero CSP violations and no OCR worker request.
+- [x] e2e: at 390 x 844, `document.documentElement.scrollWidth <= window.innerWidth`, so there's no horizontal scroll. Every link and button in the header (logo, section links, language buttons, Sign in) is at least 44 px tall. Evidence (2026-12-09, local): passes in all three projects, with all 7 header targets checked.
+- [x] Edge case (e2e): signed out, `/archive` and an unknown path such as `/nope` both end on `/sign-in`. Evidence (2026-12-09, local): passes in all three projects.
+- [x] Must not change (e2e): after `signIn(page)`, `/` ends on `/clients`. Every existing spec passes with only D10's change to `signIn`. Evidence (2026-12-09, local): passes. The same PR also has an owner-approved (2026-12-08), separate commit to `mockSupabase`'s route handler for a CI flake; it changes no assertion.
+- [x] `npm run test:e2e` passes in full. Evidence (2026-12-09, local): 134 passed, 34 skipped, 0 failed. CI to follow on the PR.
+- [x] Screenshots of `/` at 1440 x 900 and 390 x 844, next to the mockup at the same sizes, rendered locally with outside requests blocked. Blocking applies to the app. Render the mockup with the self-hosted font file injected, or note in the PR that it fell back to system-ui. They're saved outside the repo, with their paths in the PR (images are blocked in the repo). Differences from the mockup are listed in the PR, and should be only D4's copy and D8's 44 px targets. Evidence (2026-12-09, local): the paths and the differences are in the PR. The mockup was rendered with the self-hosted font injected.
+- [x] Copy check: the PR lists every visible English string next to the mockup's, and the only differences are D4's. No contact or real email address is added: `git diff origin/main | grep '^+' | grep -E '@[A-Za-z0-9.-]+\.[a-z]{2,}' | grep -v '@example\.test'` prints nothing. Evidence (2026-12-09, local): the list is in the PR, and the only differences are D4's, including the owner's 2026-12-08 "confirmed receipts" decision. The grep prints nothing.
 
 ## Open questions
 None. Resolved by the owner on 2026-12-08:
