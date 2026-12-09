@@ -268,6 +268,12 @@ function productionCsp(): string {
     .replace(/https:\/\/[a-z0-9]+\.supabase\.co/g, SUPABASE_URL);
 }
 
+// When a test ends (or skips) while one of the app's files is mid-fetch, the context
+// closes: route.fetch() fails with the close reason ("Test ended."), or route.fulfill()
+// finds the fetched body disposed. Nothing waits for that request any more, so it is
+// dropped. Every other error still fails the test.
+const CONTEXT_CLOSED = /Fetch response has been disposed|Target page, context or browser has been closed|Test ended\./;
+
 export async function mockSupabase(context: BrowserContext): Promise<MockState> {
   expect(SUPABASE_URL, 'set VITE_SUPABASE_URL to the fake origin, see e2e/support.ts').toMatch(/^https:\/\/[a-z0-9-]+\.supabase\.co$/);
   const state: MockState = {
@@ -313,8 +319,13 @@ export async function mockSupabase(context: BrowserContext): Promise<MockState> 
     if (!/^https?:/.test(req.url())) return route.continue();
     const origin = new URL(req.url()).origin;
     if (origin === APP_ORIGIN) {
-      const response = await route.fetch();
-      return route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': csp } });
+      try {
+        const response = await route.fetch();
+        return await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': csp } });
+      } catch (error) {
+        if (CONTEXT_CLOSED.test(String(error))) return;
+        throw error;
+      }
     }
     if (origin === SUPABASE_URL) return handleSupabase(route, req, state);
     state.blocked.push(req.url());
