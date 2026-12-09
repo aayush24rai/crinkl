@@ -85,6 +85,54 @@ test('the shell has its own text style and existing pages keep theirs', async ({
   await expect(legacy).toHaveCSS('color', 'rgb(28, 28, 26)');
 });
 
+test('the client switcher filters 120 clients and works by keyboard', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'iphone', 'the switcher is in the desktop top bar');
+  await page.setViewportSize(DESKTOP);
+  const state = await start(page);
+  // Synthetic clients only, served for the same select the Clients page sends.
+  const many = Array.from({ length: 120 }, (_, i) => ({
+    ...CLIENT,
+    id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    name: `Synthetic Client ${String(i).padStart(3, '0')}`,
+  }));
+  const all = [CLIENT, ...many];
+  await page.route(`${SUPABASE_URL}/rest/v1/clients*`, (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const id = new URL(route.request().url()).searchParams.get('id')?.replace(/^eq\./, '');
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify(id ? all.filter((c) => c.id === id) : all),
+    });
+  });
+
+  await page.getByRole('button', { name: 'All clients' }).click();
+  const field = page.getByRole('combobox', { name: 'Find a client' });
+  await expect(field).toBeFocused();
+  const listbox = page.getByRole('listbox', { name: 'Choose a client' });
+  await expect(listbox.getByRole('option')).toHaveCount(1 + all.length);
+
+  await page.keyboard.type('client 07');
+  await expect(listbox.getByRole('option')).toHaveCount(10);
+  await expect(page.getByRole('status')).toHaveText('Results: 10');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(listbox.getByRole('option', { name: 'Synthetic Client 072' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+
+  const named = page.getByRole('button', { name: 'Client: Synthetic Client 072' });
+  await expect(named).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/clients/${many[72]!.id}/capture$`));
+
+  // Reopened: it's first under Recent. Escape closes and returns focus.
+  await named.click();
+  await expect(page.getByRole('group', { name: 'Recent' }).getByRole('option')).toHaveText(['Synthetic Client 072']);
+  await page.keyboard.press('Escape');
+  await expect(field).toBeHidden();
+  await expect(named).toBeFocused();
+  expect(state.cspViolations, 'CSP violations').toEqual([]);
+});
+
 test('Español is kept across a reload and sets <html lang>', async ({ page }) => {
   const state = await start(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');

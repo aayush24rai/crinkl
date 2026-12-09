@@ -31,6 +31,12 @@ export const es = {
   'switcher.loading': 'Cargando…',
   'switcher.error': 'No se pudieron cargar los clientes.',
   'switcher.empty': 'Todavía no hay clientes.',
+  'switcher.find': 'Buscar un cliente',
+  'switcher.findPlaceholder': 'Escriba el nombre de un cliente',
+  'switcher.recent': 'Recientes',
+  'switcher.allGroup': 'Clientes',
+  'switcher.noMatch': 'Ningún cliente coincide.',
+  'switcher.results': 'Resultados: {count}',
 
   'topbar.help': 'Ayuda',
 

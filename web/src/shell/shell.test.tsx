@@ -4,6 +4,7 @@ import { LANG_KEY } from '../i18n/I18nProvider';
 import { CLIENT_ID, fakeSupabase, FIRM_ID } from '../test/fakeSupabase';
 import { renderWith } from '../test/render';
 import { initials } from './AccountMenu';
+import { RECENT_KEY } from './clientPicker';
 import { addTarget } from './nav';
 
 afterEach(() => {
@@ -162,37 +163,182 @@ describe('account menu', () => {
 
 describe('client switcher', () => {
   const queriedClients = (fake: ReturnType<typeof fakeSupabase>) => fake.queries.filter((q) => q.table === 'clients');
+  const OTHER_ID = '00000000-0000-4000-8000-0000000000c2';
+  const listbox = () => screen.getByRole('listbox', { name: 'Choose a client' });
+  const optionNames = () => within(listbox()).queryAllByRole('option').map((o) => o.textContent);
+  const field = () => screen.getByRole('combobox', { name: 'Find a client' });
+  const activeOption = () => document.getElementById(field().getAttribute('aria-activedescendant') ?? '')?.textContent;
+  const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
+  const key = (k: string) => fireEvent.keyDown(field(), { key: k });
 
-  test('it says All clients and loads nothing until opened', async () => {
+  async function openAt(path: string, fake = withClients()) {
+    await shellAt(path, fake);
+    const button = await screen.findByRole('button', { name: /^(All clients|Client: .+)$/ });
+    fireEvent.click(button);
+    await within(listbox()).findAllByRole('option', { name: 'Other Client' });
+    return { button, fake };
+  }
+
+  test('it says All clients, loads nothing until opened, then uses the Clients page query', async () => {
     const fake = withClients();
     await shellAt('/settings', fake);
     const button = screen.getByRole('button', { name: 'All clients' });
     await new Promise((r) => setTimeout(r, 20));
     expect(queriedClients(fake)).toHaveLength(0);
     fireEvent.click(button);
-    const list = await screen.findByRole('list', { name: 'Choose a client' });
-    await within(list).findByRole('link', { name: 'Other Client' });
+    await within(listbox()).findByRole('option', { name: 'Other Client' });
     expect(queriedClients(fake)).toHaveLength(1);
     expect(queriedClients(fake)[0]!.ops).toEqual([
       { op: 'select', args: ['*'] },
       { op: 'order', args: ['name'] },
     ]);
-    expect(within(list).getByRole('link', { name: 'All clients' }).getAttribute('href')).toBe('/clients');
-    fireEvent.click(within(list).getByRole('link', { name: 'Other Client' }));
+    // Opening puts focus in the filter field, a combobox that controls the listbox.
+    expect(document.activeElement).toBe(field());
+    expect(field().getAttribute('aria-controls')).toBe(listbox().id);
+    expect(field().getAttribute('aria-expanded')).toBe('true');
+    expect(field().getAttribute('aria-autocomplete')).toBe('list');
+    expect(optionNames()).toEqual(['All clients', 'Sample Client', 'Other Client']);
+    fireEvent.click(within(listbox()).getByRole('option', { name: 'Other Client' }));
     // It went to that client's page: the switcher now names it, closed, with focus on it.
     const named = await screen.findByRole('button', { name: 'Client: Other Client' });
     expect(named.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(named);
   });
 
-  test('on a client route it shows the client name and closes with Escape', async () => {
-    await shellAt(`/clients/${CLIENT_ID}/capture`, withClients());
-    const button = await screen.findByRole('button', { name: 'Client: Sample Client' });
+  test('on a client route it shows the client name and marks it current', async () => {
+    await openAt(`/clients/${CLIENT_ID}/capture`);
+    const button = screen.getByRole('button', { name: 'Client: Sample Client' });
     expect(button.textContent).toBe('Sample Client');
-    fireEvent.click(button);
-    expect(button.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.keyDown(button, { key: 'Escape' });
+    const current = within(listbox())
+      .getAllByRole('option')
+      .filter((o) => o.getAttribute('aria-current') === 'true')
+      .map((o) => o.textContent);
+    // Once in Recent (just opened) and once in the full list.
+    expect(current).toEqual(['Sample Client', 'Sample Client']);
+  });
+
+  test('typing filters by name, ignoring case and accents, without another query', async () => {
+    const accented = { ...SAMPLE_CLIENTS[0]!, id: '00000000-0000-4000-8000-0000000000c3', name: 'José Núñez Bakery' };
+    const fake = fakeSupabase({}, { clients: () => ({ data: [...SAMPLE_CLIENTS, accented], error: null }) });
+    await openAt('/settings', fake);
+    type('OTH');
+    expect(optionNames()).toEqual(['Other Client']);
+    expect(screen.getByRole('status').textContent).toBe('Results: 1');
+    type('jose nun');
+    expect(optionNames()).toEqual(['José Núñez Bakery']);
+    type('  client ');
+    expect(optionNames()).toEqual(['Sample Client', 'Other Client']);
+    type('zzz');
+    expect(optionNames()).toEqual([]);
+    expect(screen.getByText('No clients match.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Results: 0');
+    expect(field().hasAttribute('aria-activedescendant')).toBe(false);
+    type('');
+    expect(optionNames()).toEqual(['All clients', 'Sample Client', 'Other Client', 'José Núñez Bakery']);
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(queriedClients(fake)).toHaveLength(1);
+  });
+
+  test('arrows move the active option and wrap, Enter picks it, Escape closes', async () => {
+    const { button } = await openAt('/settings');
+    expect(activeOption()).toBe('All clients');
+    expect(within(listbox()).getByRole('option', { name: 'All clients' }).getAttribute('aria-selected')).toBe('true');
+    key('ArrowDown');
+    expect(activeOption()).toBe('Sample Client');
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(activeOption()).toBe('All clients'); // wrapped past the end
+    key('ArrowUp');
+    expect(activeOption()).toBe('Other Client'); // wrapped past the start
+    type('sam');
+    expect(activeOption()).toBe('Sample Client'); // typing resets to the first match
+    key('Escape');
     expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(field());
+    expect((field() as HTMLInputElement).value).toBe(''); // a new opening starts unfiltered
+    key('ArrowUp');
+    key('Enter');
+    const named = await screen.findByRole('button', { name: 'Client: Other Client' });
+    expect(document.activeElement).toBe(named);
+  });
+
+  test('Enter on All clients goes to the client list', async () => {
+    await openAt(`/clients/${CLIENT_ID}/capture`);
+    key('Enter');
+    expect(await screen.findByRole('button', { name: 'All clients' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Clients' })).toBeTruthy();
+  });
+
+  test('recently opened clients come first, newest first, and unknown IDs are skipped', async () => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([OTHER_ID, '00000000-0000-4000-8000-00000000dead']));
+    await openAt('/settings');
+    const recent = screen.getByRole('group', { name: 'Recent' });
+    expect(within(recent).getAllByRole('option').map((o) => o.textContent)).toEqual(['Other Client']);
+    expect(optionNames()).toEqual(['All clients', 'Other Client', 'Sample Client', 'Other Client']);
+    expect(screen.getByRole('group', { name: 'Clients' })).toBeTruthy();
+    // Opening a client records it, newest first; only IDs are stored.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Clients' })).getByRole('option', { name: 'Sample Client' }));
+    await screen.findByRole('button', { name: 'Client: Sample Client' });
+    const stored = localStorage.getItem(RECENT_KEY) ?? '';
+    expect(JSON.parse(stored)).toEqual([CLIENT_ID, OTHER_ID, '00000000-0000-4000-8000-00000000dead']);
+    expect(stored).not.toContain('Sample');
+    fireEvent.click(screen.getByRole('button', { name: 'Client: Sample Client' }));
+    const reopened = await screen.findByRole('group', { name: 'Recent' });
+    expect(within(reopened).getAllByRole('option').map((o) => o.textContent)).toEqual(['Sample Client', 'Other Client']);
+  });
+
+  test('a route with a client records it even without opening the switcher', async () => {
+    await shellAt(`/clients/${OTHER_ID}/capture`, withClients());
+    await screen.findByRole('button', { name: 'Client: Other Client' });
+    expect(JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')).toEqual([OTHER_ID]);
+  });
+
+  test('a client ID the loaded list does not have is never recorded', async () => {
+    const fake = withClients();
+    await shellAt('/clients/00000000-0000-4000-8000-00000000dead/capture', fake);
+    await screen.findByRole('button', { name: 'Client' });
+    expect(queriedClients(fake).length).toBeGreaterThan(0);
+    expect(localStorage.getItem(RECENT_KEY)).toBeNull();
+  });
+
+  test('the active option keeps its own id while filtering, and hover makes an option active', async () => {
+    await openAt('/settings');
+    const first = field().getAttribute('aria-activedescendant');
+    type('oth');
+    // A different first option is a different id, so screen readers announce it.
+    expect(activeOption()).toBe('Other Client');
+    expect(field().getAttribute('aria-activedescendant')).not.toBe(first);
+    type('');
+    fireEvent.mouseMove(within(listbox()).getByRole('option', { name: 'Sample Client' }));
+    expect(activeOption()).toBe('Sample Client');
+  });
+
+  test('with no clients, typing shows only "No clients yet."', async () => {
+    const fake = fakeSupabase({}, { clients: () => ({ data: [], error: null }) });
+    await shellAt('/settings', fake);
+    fireEvent.click(screen.getByRole('button', { name: 'All clients' }));
+    await screen.findByText('No clients yet.');
+    type('a');
+    expect(screen.queryByText('No clients match.')).toBeNull();
+    expect(screen.getByText('No clients yet.')).toBeTruthy();
+  });
+
+  test('it filters 150 clients', async () => {
+    const many = Array.from({ length: 150 }, (_, i) => ({
+      ...SAMPLE_CLIENTS[0]!,
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      name: `Synthetic Client ${i}`,
+    }));
+    const fake = fakeSupabase({}, { clients: () => ({ data: [...SAMPLE_CLIENTS, ...many], error: null }) });
+    await openAt('/settings', fake);
+    expect(optionNames()).toHaveLength(1 + 152);
+    type('client 14');
+    expect(optionNames()).toEqual(['Synthetic Client 14', ...Array.from({ length: 10 }, (_, i) => `Synthetic Client 14${i}`)]);
+    key('End'); // not a list key: the caret moves, the active option stays
+    expect(activeOption()).toBe('Synthetic Client 14');
   });
 
   test('a load error is shown, not hidden', async () => {
