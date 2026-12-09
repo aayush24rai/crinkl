@@ -336,7 +336,7 @@ export async function mockSupabase(context: BrowserContext): Promise<MockState> 
 
 // Signs in through the real UI and passes the MFA step, ending on the clients page.
 export async function signIn(page: Page) {
-  await page.goto('/');
+  await page.goto('/sign-in');
   await expect(page.getByRole('heading', { name: 'Sign in to Crinkl' })).toBeVisible();
   await page.getByLabel('Email').fill('staff@example.test');
   await page.getByLabel('Password').fill('synthetic-password');

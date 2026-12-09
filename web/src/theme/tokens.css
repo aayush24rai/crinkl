@@ -40,6 +40,10 @@
   --on-ink-row: rgba(255, 255, 255, 0.08);
   --warn-on-ink: #fcd34d;
 
+  /* From the landing mockup's hero drawing: the phone's border and the receipt's lines. */
+  --art-phone-border: #1e332c;
+  --art-receipt-line: #dde6e1;
+
   --r-sm: 10px;
   --r-md: 12px;
   --r-lg: 14px;
