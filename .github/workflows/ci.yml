@@ -68,6 +68,19 @@ jobs:
           path: web/test-results/
           retention-days: 7
 
+  # Cloudflare Worker unit tests (ADR 0018). Node's built-in runner, no dependencies.
+  workers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - run: node --test "workers/**/*.test.mjs"
+
   # Backs up the pre-commit data-file block (images, PDFs, statements,
   # spreadsheets, archives), which `git commit --no-verify` skips. Plain shell
   # with the rule defined here, so a PR can't relax it by editing repo files.

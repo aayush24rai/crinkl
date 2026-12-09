@@ -7,6 +7,7 @@ import { SIGNED_URL_SECONDS } from '../lib/supabase';
 import type { Receipt, ReceiptFields } from '../lib/types';
 import type { OcrResult } from '../ocr/parse';
 import { HEIC_UNAVAILABLE, stopHeic } from '../photo/heic';
+import { addMargin, OCR_MARGIN, STORED_MARGIN } from '../photo/math';
 import { PhotoRejected } from '../photo/process';
 import { CLIENT_ID, draftReceipt, FIRM_ID, fakeSupabase, type Op } from '../test/fakeSupabase';
 import { renderWith } from '../test/render';
@@ -574,7 +575,10 @@ describe('edit conflicts', () => {
 });
 
 describe('capture page', () => {
+  // The paper detection finds (no margin), what is stored, and what OCR reads.
   const FOUND = { left: 0.2, top: 0.1, right: 0.8, bottom: 0.9 };
+  const KEPT = addMargin(FOUND, STORED_MARGIN);
+  const READ = addMargin(FOUND, OCR_MARGIN);
   const WHOLE = { left: 0, top: 0, right: 1, bottom: 1 };
 
   function renderCapture(services: Partial<CaptureServices> = {}) {
@@ -622,26 +626,37 @@ describe('capture page', () => {
     expect(fake.storage.upload).toHaveBeenCalledTimes(3);
   });
 
-  test('a found receipt is the reading area: OCR reads it, the stored photo stays whole and is sized on it', async () => {
+  test('a found receipt is stored cropped with its margin and sized on the paper alone; OCR reads a tighter box', async () => {
     const { process, ocr } = renderCapture({ detect: vi.fn(async () => FOUND) });
     await addPhotos([photo()]);
-    const outline = screen.getByRole('img', { name: 'Reading area' });
-    expect(outline.style.left).toBe('20%');
-    expect(outline.style.width).toBe('60%');
-    expect(screen.getByText('Reading only the outlined area.')).toBeTruthy();
+    // The outline is what will be stored: the paper plus the stored margin.
+    const outline = screen.getByRole('img', { name: 'Kept area' });
+    expect(parseFloat(outline.style.left)).toBeCloseTo(16, 6);
+    expect(parseFloat(outline.style.top)).toBeCloseTo(6, 6);
+    expect(parseFloat(outline.style.width)).toBeCloseTo(68, 6);
+    expect(parseFloat(outline.style.height)).toBeCloseTo(88, 6);
+    expect(screen.getByText('Only the outlined part is kept.')).toBeTruthy();
     expect(screen.queryByText(/\(cropped\)/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     await screen.findByText('Uploaded');
-    expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([WHOLE, FOUND]);
-    expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(FOUND);
+    expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([KEPT, FOUND]);
+    expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(READ);
   });
 
-  test('when no receipt is found, there is no outline and OCR reads the whole photo', async () => {
-    const { ocr } = renderCapture();
+  test('when no receipt is found, there is no outline, the card says so, and the whole photo is stored and read', async () => {
+    const { process, ocr } = renderCapture();
     await addPhotos([photo()]);
-    expect(screen.queryByRole('img', { name: 'Reading area' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Kept area' })).toBeNull();
+    expect(screen.getByText('Receipt not found: the whole photo is kept.')).toBeTruthy();
+    // With nothing found, the crop screen starts at the whole photo.
+    fireEvent.click(screen.getByRole('button', { name: 'Crop' }));
+    expect((await screen.findByRole('slider', { name: 'top left corner' })).getAttribute('aria-valuenow')).toBe('0');
+    expect(screen.getByRole('slider', { name: 'bottom right corner' }).getAttribute('aria-valuenow')).toBe('100');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByText('Ready to upload');
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     await screen.findByText('Uploaded');
+    expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([WHOLE, null]);
     expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(WHOLE);
   });
 
@@ -654,23 +669,25 @@ describe('capture page', () => {
     expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(WHOLE);
   });
 
-  test('a manual crop replaces the reading area; the crop screen starts at the whole photo', async () => {
+  test('the crop screen starts at the kept area; "Use whole photo" stores and reads the whole photo', async () => {
     const { process, ocr } = renderCapture({ detect: vi.fn(async () => FOUND) });
     await addPhotos([photo()]);
     fireEvent.click(screen.getByRole('button', { name: 'Crop' }));
     await screen.findByRole('heading', { name: 'Crop photo' });
-    expect(screen.getByRole('slider', { name: 'bottom right corner' }).getAttribute('aria-valuenow')).toBe('100');
+    expect(screen.getByRole('slider', { name: 'top left corner' }).getAttribute('aria-valuenow')).toBe('16');
+    expect(screen.getByRole('slider', { name: 'bottom right corner' }).getAttribute('aria-valuenow')).toBe('84');
     fireEvent.click(screen.getByRole('button', { name: 'Use whole photo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await screen.findByRole('heading', { name: 'Add receipts for Sample Client' });
-    expect(screen.queryByRole('img', { name: 'Reading area' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Kept area' })).toBeNull();
+    expect(screen.getByText('The whole photo is kept.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
     await screen.findByText('Uploaded');
     expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([WHOLE, WHOLE]);
     expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(WHOLE);
   });
 
-  test('a dragged crop goes to both the stored photo and OCR, replacing the reading area', async () => {
+  test('a dragged crop goes to both the stored photo and OCR, replacing the kept area', async () => {
     // jsdom has no pointer capture; CropView only needs the call to exist.
     Element.prototype.setPointerCapture = () => {};
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
@@ -684,10 +701,18 @@ describe('capture page', () => {
       fireEvent.pointerUp(corner, { pointerId: 1 });
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
       await screen.findByText('Ready to upload (cropped)');
-      expect(screen.queryByRole('img', { name: 'Reading area' })).toBeNull();
+      expect(screen.queryByRole('img', { name: 'Kept area' })).toBeNull();
+      expect(screen.queryByText(/is kept\./)).toBeNull();
+      // Opening Crop again starts at the manual crop, not the detected area.
+      fireEvent.click(screen.getByRole('button', { name: 'Crop' }));
+      expect((await screen.findByRole('slider', { name: 'bottom right corner' })).getAttribute('aria-valuenow')).toBe('50');
+      expect(screen.getByRole('slider', { name: 'top left corner' }).getAttribute('aria-valuenow')).toBe('16');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await screen.findByText('Ready to upload (cropped)');
       fireEvent.click(screen.getByRole('button', { name: 'Upload 1 receipt' }));
       await screen.findByText('Uploaded');
-      const dragged = { left: 0, top: 0, right: 0.5, bottom: 0.6 };
+      // The crop screen starts at the kept area; only the bottom right corner moved.
+      const dragged = { left: KEPT.left, top: KEPT.top, right: 0.5, bottom: 0.6 };
       expect(vi.mocked(process).mock.calls[0]!.slice(1)).toEqual([dragged, dragged]);
       expect(vi.mocked(ocr).mock.calls[0]![1]).toEqual(dragged);
     } finally {
@@ -722,10 +747,10 @@ describe('capture page', () => {
       expect(screen.getAllByText('Finding the receipt…')).toHaveLength(2);
       vi.advanceTimersByTime(DETECT_TIMEOUT_MS);
       await waitFor(() => expect(screen.queryByText('Finding the receipt…')).toBeNull());
-      expect(screen.getAllByRole('img', { name: 'Reading area' })).toHaveLength(1);
+      expect(screen.getAllByRole('img', { name: 'Kept area' })).toHaveLength(1);
       fireEvent.click(screen.getByRole('button', { name: 'Upload 2 receipts' }));
       await waitFor(() => expect(screen.getAllByText('Uploaded')).toHaveLength(2));
-      expect(vi.mocked(ocr).mock.calls.map((c) => c[1])).toEqual([WHOLE, FOUND]);
+      expect(vi.mocked(ocr).mock.calls.map((c) => c[1])).toEqual([WHOLE, READ]);
     } finally {
       vi.useRealTimers();
     }

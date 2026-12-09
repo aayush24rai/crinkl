@@ -48,3 +48,4 @@ web/functions/** @aayush24rai
 **/_headers @aayush24rai
 **/_redirects @aayush24rai
 **/wrangler.toml @aayush24rai
+workers/** @aayush24rai

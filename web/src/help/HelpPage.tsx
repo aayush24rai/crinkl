@@ -11,7 +11,10 @@ function HelpContent() {
         <h2>Taking good photos</h2>
         <ul>
           <li>Fill the photo with just the receipt, on a plain surface, with all four edges showing.</li>
-          <li>Keep cards and other papers out of the photo. The whole photo is kept, sharp enough to read.</li>
+          <li>
+            Keep cards and other papers out of the photo. Where the app finds the receipt, it keeps only the outlined part
+            around it; if it can't, the whole photo is kept. Either way it is sharp enough to read.
+          </li>
           <li>iPhone (HEIC) photos work in Chrome, Edge and Safari. You don't need to convert them first.</li>
           <li>
             In a browser that can't open iPhone (HEIC) photos, like Firefox, set the iPhone to Most Compatible: open the
@@ -37,6 +40,11 @@ function HelpContent() {
           file is made in your browser. A vendor or client name that a spreadsheet could run as a formula gets an
           apostrophe in front, so it is read as text. The file is not encrypted: keep it somewhere safe and delete it
           when you're done.
+        </p>
+        <p>
+          Download yearly archive, at the bottom of Receipts, saves one ZIP file per client and year: the confirmed
+          receipt photos, an index, a README describing the system, and checksums to check the files. A receipt with no
+          date goes in the year it was uploaded. It needs Chrome or Edge on a computer.
         </p>
       </section>
       <section className="help-section">
