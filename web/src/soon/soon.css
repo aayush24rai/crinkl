@@ -1,0 +1,207 @@
+/* The Coming soon pattern (docs/design/2026-12-08-app-layout/Statements.html).
+   Tokens only: no color values outside theme/tokens.css. */
+
+.soon-pill {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--divider);
+  color: var(--muted);
+  font-size: var(--fs-pill);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.soon-badge {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--mint);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.soon-badge-on-tint {
+  background: var(--surface);
+  color: var(--primary-strong);
+}
+
+.soon-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 32px;
+  padding: 40px;
+  border-radius: var(--r-hero);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.soon-hero-text {
+  flex: 1 1 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.soon-hero h2 {
+  margin: 0;
+  font-size: var(--fs-hero);
+  line-height: 1.15;
+  font-weight: var(--fw-extrabold);
+  letter-spacing: var(--tracking-title);
+}
+
+.soon-hero p {
+  margin: 0;
+  max-width: 520px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--on-ink-2);
+}
+
+.soon-hero .soon-computer {
+  margin-top: 4px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--mint-on-ink);
+}
+
+.soon-art {
+  flex: 1 1 300px;
+}
+
+.soon-art ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.soon-art li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  background: var(--on-ink-row);
+  font-size: var(--fs-body-sm);
+}
+
+.soon-art-vendor {
+  flex: 1;
+}
+
+.soon-dot {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-pill);
+  background: var(--mint);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.soon-dot-missing {
+  background: none;
+  border: 2px dashed var(--warn-on-ink);
+}
+
+.soon-art-missing {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  color: var(--warn-on-ink);
+}
+
+.soon-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.soon-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.soon-step-n {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-extrabold);
+  color: var(--primary);
+}
+
+.soon-steps h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--fw-bold);
+}
+
+.soon-steps p {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.soon-meantime {
+  border-radius: var(--r-card);
+  background: var(--tint);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+}
+
+.soon-meantime p {
+  flex: 1 1 280px;
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--primary-strong);
+}
+
+.soon-meantime a {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  border-radius: var(--r-md);
+  background: var(--primary);
+  color: var(--surface);
+  font-size: var(--fs-body-sm);
+  font-weight: var(--fw-bold);
+  text-decoration: none;
+}
+
+.soon-meantime a:hover {
+  background: var(--primary-strong);
+}
+
+@media (max-width: 1023.98px) {
+  .soon-hero {
+    padding: 24px;
+    gap: 20px;
+  }
+
+  .soon-hero h2 {
+    font-size: 26px;
+  }
+}

@@ -1,14 +1,16 @@
-/* Plain, mobile-first. System fonts only: the CSP allows no outside assets. */
+/* Plain, mobile-first. The --legacy-* colors are today's screens' palette until the
+   redesign's PR 2 moves them onto theme/tokens.css. The font is self-hosted
+   (theme/tokens.css): the CSP allows no outside assets. */
 :root {
-  --bg: #f6f6f4;
-  --surface: #ffffff;
-  --text: #1c1c1a;
-  --muted: #5d5d58;
-  --border: #d4d4ce;
-  --accent: #1f5f8b;
-  --accent-text: #ffffff;
-  --danger: #a32020;
-  --ok: #1f6b3a;
+  --legacy-bg: #f6f6f4;
+  --legacy-surface: #ffffff;
+  --legacy-text: #1c1c1a;
+  --legacy-muted: #5d5d58;
+  --legacy-border: #d4d4ce;
+  --legacy-accent: #1f5f8b;
+  --legacy-accent-text: #ffffff;
+  --legacy-danger: #a32020;
+  --legacy-ok: #1f6b3a;
   color-scheme: light;
 }
 
@@ -18,9 +20,9 @@
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 17px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--legacy-bg);
+  color: var(--legacy-text);
+  font: 17px/1.5 var(--font-sans);
 }
 
 h1 {
@@ -34,37 +36,13 @@ h2 {
 }
 
 a {
-  color: var(--accent);
+  color: var(--legacy-accent);
 }
 
 .page {
   max-width: 44rem;
   margin: 0 auto;
   padding: 1rem;
-}
-
-.topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.topbar nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  align-items: center;
-}
-
-.brand {
-  font-weight: 700;
-  text-decoration: none;
-  color: var(--text);
 }
 
 label {
@@ -96,10 +74,10 @@ select {
   font-weight: 400;
   min-height: 48px;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--legacy-border);
   border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--legacy-surface);
+  color: var(--legacy-text);
   width: 100%;
 }
 
@@ -109,10 +87,10 @@ button,
   font-weight: 600;
   min-height: 48px;
   padding: 0.5rem 1rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--legacy-border);
   border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--legacy-surface);
+  color: var(--legacy-text);
   cursor: pointer;
   text-decoration: none;
   display: inline-flex;
@@ -122,20 +100,20 @@ button,
 
 button.primary,
 .button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: var(--legacy-accent);
+  border-color: var(--legacy-accent);
+  color: var(--legacy-accent-text);
 }
 
 button.danger {
-  color: var(--danger);
-  border-color: var(--danger);
+  color: var(--legacy-danger);
+  border-color: var(--legacy-danger);
 }
 
 button.link {
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--legacy-accent);
   padding: 0;
   min-height: 0;
   text-decoration: underline;
@@ -148,12 +126,9 @@ button:disabled,
   cursor: not-allowed;
 }
 
-button:focus-visible,
-.button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 3px solid var(--accent);
+/* A 2px primary ring on every interactive element (ui-brief.md). */
+:is(a, button, input, select, textarea, [tabindex], .button):focus-visible {
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -166,8 +141,8 @@ select:focus-visible {
 .panel {
   margin-top: 2rem;
   padding: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--legacy-surface);
+  border: 1px solid var(--legacy-border);
   border-radius: 12px;
 }
 
@@ -179,24 +154,24 @@ select:focus-visible {
 }
 
 .error {
-  color: var(--danger);
+  color: var(--legacy-danger);
   font-weight: 600;
 }
 
 .success {
-  color: var(--ok);
+  color: var(--legacy-ok);
   font-weight: 600;
 }
 
 .hint {
-  color: var(--muted);
+  color: var(--legacy-muted);
   font-size: 0.95rem;
 }
 
 /* A prefilled field OCR wasn't sure of. Text, not only color, says so. */
 .check-mark {
   margin: -0.25rem 0 0;
-  color: var(--danger);
+  color: var(--legacy-danger);
   font-weight: 600;
   font-size: 0.95rem;
 }
@@ -215,8 +190,8 @@ select:focus-visible {
 }
 
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--legacy-surface);
+  border: 1px solid var(--legacy-border);
   border-radius: 12px;
   padding: 0.75rem;
 }
@@ -254,12 +229,12 @@ select:focus-visible {
   display: block;
   width: 100%;
   height: auto;
-  background: var(--bg);
+  background: var(--legacy-bg);
 }
 
 .read-area {
   position: absolute;
-  border: 2px solid var(--ok);
+  border: 2px solid var(--legacy-ok);
   box-shadow: 0 0 0 9999px rgb(0 0 0 / 35%);
 }
 
@@ -269,11 +244,11 @@ select:focus-visible {
 }
 
 .photo-card.done .status {
-  color: var(--ok);
+  color: var(--legacy-ok);
 }
 
 .photo-card.failed .status {
-  color: var(--danger);
+  color: var(--legacy-danger);
 }
 
 .photo-card p {
@@ -285,7 +260,7 @@ select:focus-visible {
   height: 220px;
   background: #fff;
   padding: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--legacy-border);
 }
 
 .secret {
@@ -293,8 +268,8 @@ select:focus-visible {
   word-break: break-all;
   font-size: 1.05rem;
   padding: 0.5rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--legacy-surface);
+  border: 1px solid var(--legacy-border);
   border-radius: 6px;
   margin-top: 0.5rem;
 }
@@ -336,7 +311,7 @@ select:focus-visible {
   height: 36px;
   margin: -18px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--legacy-accent);
   border: 3px solid #fff;
   touch-action: none;
 }
@@ -371,8 +346,8 @@ select:focus-visible {
   width: 100%;
   max-height: 60vh;
   object-fit: contain;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--legacy-surface);
+  border: 1px solid var(--legacy-border);
   border-radius: 8px;
 }
 
@@ -420,7 +395,7 @@ select:focus-visible {
   height: 5rem;
   object-fit: cover;
   border-radius: 6px;
-  background: var(--bg);
+  background: var(--legacy-bg);
 }
 
 .no-photo {
@@ -429,7 +404,7 @@ select:focus-visible {
   justify-content: center;
   font-size: 0.7rem;
   text-align: center;
-  color: var(--muted);
+  color: var(--legacy-muted);
 }
 
 .row-text {
@@ -459,7 +434,7 @@ select:focus-visible {
 
 .badge.confirmed {
   background: #dcf1e3;
-  color: var(--ok);
+  color: var(--legacy-ok);
 }
 
 @media (min-width: 48rem) {

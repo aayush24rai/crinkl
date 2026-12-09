@@ -23,8 +23,9 @@ describe('help page', () => {
     renderWith(fakeSupabase(), '/help');
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeTruthy();
     for (const name of SECTIONS) expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
-    // The page shows before the session check ends; the header follows once it is ready.
-    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy();
+    // The page shows before the session check ends; the shell follows once it is ready.
+    fireEvent.click(await screen.findByRole('button', { name: 'Account' }));
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 
   test('it says iPhone photos work in Chrome, Edge and Safari, and what to do in Firefox', async () => {
@@ -52,8 +53,10 @@ describe('help page', () => {
   test('the nav links to it', async () => {
     renderWith(fakeSupabase(), '/clients');
     await screen.findByRole('heading', { level: 1, name: 'Clients' });
-    const nav = screen.getByRole('navigation');
-    expect(within(nav).getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('/help');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Help & licenses' }).getAttribute('href')).toBe('/help');
+    expect(screen.getByRole('banner')).toBeTruthy();
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('/help');
   });
 
   test('it loads signed out, without queries or redirect', async () => {

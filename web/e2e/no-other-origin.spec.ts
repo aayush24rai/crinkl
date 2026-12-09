@@ -59,6 +59,18 @@ test('the full flow requests only the app and Supabase origins', async ({ page, 
   await expect(page.locator('.badge.confirmed')).toHaveText('Confirmed');
   await screenshot('4-archive.png');
 
+  // The shell's new pages: Coming soon, Settings and More.
+  for (const [path, title] of [
+    ['/statements', 'Statements'],
+    ['/reconcile', 'Reconcile'],
+    ['/reports', 'Reports'],
+    ['/settings', 'Settings'],
+    ['/more', 'More'],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  }
+
   expect(state.blocked, 'requests to other origins').toEqual([]);
   expect(state.cspViolations, 'CSP violations').toEqual([]);
   const origins = new Set(state.requests.filter((u) => u.startsWith('http')).map((u) => new URL(u).origin));

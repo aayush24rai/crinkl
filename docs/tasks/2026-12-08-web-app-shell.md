@@ -59,6 +59,18 @@ Existing screens keep their current look and English text until PR 2 (outline at
 - **Committing the font:**
   - The font goes in `web/src/theme/fonts/PlusJakartaSans-wght-2.7.1.woff2` and is referenced from an `@font-face` rule in `tokens.css` (`font-weight: 200 800; font-display: swap`). Vite then serves it hashed, from the app's own origin.
   - No `<link>` to any other origin, and no preload to one.
+- **What the release held, and the owner's choice (2026-12-08, web lane session):**
+  - The 2.7.1 release zip has no woff2. It holds `OFL.txt`, `ttf/`, `otf/` and `variable/PlusJakartaSans[wght].ttf`. The repository at the 2.7.1 tag likewise has only `fonts/ttf` and `fonts/variable`. `fonts/webfonts/PlusJakartaSans[wght].woff2` exists only on the main branch, added in commit `6d4ffaf7` on 2023-06-08, after the release.
+  - The owner chose the release's variable TTF as-is, with no conversion. It's committed as `web/src/theme/fonts/PlusJakartaSans-wght-2.7.1.ttf` (182,180 bytes) and referenced with `format('truetype')`. Where this spec says `.woff2` for the font file, read `.ttf`.
+- **Font provenance** (downloaded 2026-12-08 from `https://github.com/tokotype/PlusJakartaSans/releases/download/2.7.1/PlusJakartaSans-2.7.1.zip`; GitHub publishes no checksum for this asset, and the size matched the API's 1,018,646 bytes):
+
+  | File | SHA-256 |
+  |---|---|
+  | `PlusJakartaSans-2.7.1.zip` | `4bfc5cdf97d750423bb3d1d40ed8e529bc92288924d9c65e18ff486acefac66c` |
+  | `PlusJakartaSans-2.7.1/variable/PlusJakartaSans[wght].ttf` → `web/src/theme/fonts/PlusJakartaSans-wght-2.7.1.ttf` | `3c9102733d96af218ea12aab89fd2c04a6d3c2bee9acf37057fc9b29139b451b` |
+  | `PlusJakartaSans-2.7.1/OFL.txt` → `web/src/licenses/vendor/PlusJakartaSans-OFL.txt` | `995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99` |
+
+  The zip's hash was checked again (`shasum -a 256 -c`) before extracting. Only those two files were extracted, and nothing in the zip was run.
 - **Base styles:**
   - `body` uses `font-family: 'Plus Jakarta Sans', system-ui, …`.
   - Focus: `:focus-visible` gives a 2px `var(--primary)` outline with a 2px offset on every link, button, input, select and `[tabindex]`.
@@ -74,7 +86,7 @@ Existing screens keep their current look and English text until PR 2 (outline at
   - A 248px white sidebar. Then a top bar plus content, with content at most 1160px wide and 32px padding.
   - **Sidebar, top to bottom:**
     - the logo, a link to `/`;
-    - the "+ Add receipts" primary button, the only element with `--shadow-primary`;
+    - the "+ Add receipts" primary button. It and the phone's raised Add button (as in `PhoneHome.html`) are the only elements with `--shadow-primary` (owner, 2026-12-08);
     - the nav: Home, Clients, Receipts, Statements (Soon), Reconcile (Soon), Reports (Soon), Exports;
     - at the bottom: Settings, then Help & licenses.
   - **Top bar:** search, the client switcher, the help icon and the account menu.
@@ -104,7 +116,7 @@ Existing screens keep their current look and English text until PR 2 (outline at
 - **Client switcher:**
   - The label is "All clients", or the current client's name on a `/clients/:id/…` route.
   - Opening it lists clients with the same RLS-scoped `clients` select the Clients page uses. "All clients" goes to `/clients`, and a client to its `/clients/:id/capture` (PR 2 retargets it to the workspace).
-  - It fetches only when opened, or when the route has a client id. It never fetches on Coming soon pages.
+  - It fetches only when opened, or when the route has a client id. It never fetches on its own on Coming soon pages. Opening it there loads the client list, because that's a user action (owner, 2026-12-08).
   - It's keyboard operable (a button with `aria-expanded`, a listbox or menu, and Escape to close).
 - **Help icon:** a link to `/help` with the accessible name "Help".
 - **Account menu:**
@@ -131,7 +143,7 @@ Existing screens keep their current look and English text until PR 2 (outline at
   - `/reports` is drafted in the same voice and links to `/archive`.
 
   The PR description lists the drafted copy for the owner.
-- **No network calls:** Coming soon pages make no network calls (no Supabase, no other origin). They render only static, translated content.
+- **No network calls:** Coming soon pages make no network calls on their own (no Supabase, no other origin). They render only static, translated content. A user action, such as opening the client switcher, may still make its own request (owner, 2026-12-08).
 
 ### 4. Settings (`/settings`)
 - **Language:** two radio buttons, English and Español, using the same setter as the account menu.
@@ -192,19 +204,19 @@ Existing screens keep their current look and English text until PR 2 (outline at
 - Dark mode.
 
 ## Verification
-- [ ] `cd web && npm run typecheck && npm run lint && npm test && npm run build` exits 0. Report the test counts.
-- [ ] `npm run test:e2e` passes in Chromium, WebKit and iPhone. Report passed and skipped counts, and say which tests skip and why.
-- [ ] Edge case: with one key removed from `es.ts`, `npm run typecheck` fails and the key-parity unit test fails. Restore it, and both pass again (report both runs).
-- [ ] Edge case: with `crinkl.lang` unset and the browser locale `es-MX`, the first visit is Spanish. With `localStorage` throwing, the app still loads in the browser language (unit tests named in the PR).
-- [ ] The language switch persists across a reload and sets `<html lang>` (e2e test named in the PR).
-- [ ] `/statements`, `/reconcile` and `/reports` make no network calls (e2e test named in the PR).
-- [ ] The sidebar shows on desktop and the bottom tabs on phones (e2e test named in the PR).
-- [ ] The font file's SHA-256 matches the value recorded in this spec. `grep -rn "fonts.googleapis\|fonts.gstatic" web/` finds nothing. The font request is same-origin (e2e).
-- [ ] No hex, `rgb()` or named colors in new shell CSS or TSX outside `tokens.css`: a grep over `web/src/shell`, `web/src/soon`, `web/src/i18n` and `web/src/theme` (excluding `tokens.css`) prints nothing.
-- [ ] `npm run licenses -- --check` exits 0, and the Licenses page lists "Plus Jakarta Sans 2.7.1" (OFL-1.1) with its text (unit or e2e).
+- [x] `cd web && npm run typecheck && npm run lint && npm test && npm run build` exits 0. Report the test counts. **2026-12-08:** all exit 0; Vitest 24 files, 490 tests passed (445 before this change).
+- [x] `npm run test:e2e` passes in Chromium, WebKit and iPhone. Report passed and skipped counts, and say which tests skip and why. **2026-12-08, final code:** 96 passed, 33 skipped, 0 failed. Skips: 32 are existing per-browser skips (Chromium-only HEIC decoder ×10 in WebKit and iPhone; the Safari HEIC path ×1 in Chromium; Node-only license and model checks run once, in Chromium, ×16; OCR main-thread Chromium-only ×2; the yearly-archive save-file API ×3); 1 is new: `shell.spec.ts` "the sidebar shows on a computer…" skips in the iPhone project, a phone. `shell.spec.ts`'s Coming soon test also passed `--repeat-each 10` in all three projects (30/30) after a race fix: it waits for the Clients page's own query before counting.
+- [x] Edge case: with one key removed from `es.ts`, `npm run typecheck` fails and the key-parity unit test fails. Restore it, and both pass again (report both runs). **2026-12-08:** with `more.title` removed, typecheck exit 2 (TS1360 in `es.ts`: does not satisfy `Record<MessageKey, string>`; TS2741 missing `"more.title"`) and "es has exactly the keys of en" failed (`- "more.title"`). Restored: typecheck exit 0, the test passed.
+- [x] Edge case: with `crinkl.lang` unset and the browser locale `es-MX`, the first visit is Spanish. With `localStorage` throwing, the app still loads in the browser language (unit tests named in the PR). **2026-12-08:** `src/i18n/i18n.test.tsx`: "the first visit follows an es-MX browser", "with a throwing localStorage it loads in the browser language and switching still works", and `detectLang`'s "a throwing localStorage falls back to the browser language"; all pass.
+- [x] The language switch persists across a reload and sets `<html lang>` (e2e test named in the PR). **2026-12-08:** `e2e/shell.spec.ts` "Español is kept across a reload and sets <html lang>", passes in all three projects.
+- [x] `/statements`, `/reconcile` and `/reports` make no network calls (e2e test named in the PR). **2026-12-08:** `e2e/shell.spec.ts` "the Coming soon pages make no request after navigation", passes in all three projects. It failed, as it should, when a Supabase query was added to `ComingSoonPage` as a temporary check (reverted).
+- [x] The sidebar shows on desktop and the bottom tabs on phones (e2e test named in the PR). **2026-12-08:** `e2e/shell.spec.ts` "the sidebar shows on a computer and the bottom tabs do not" (1280 × 800, Chromium and WebKit) and "the bottom tabs show on a phone and the sidebar does not" (390 × 844, and the iPhone project), both pass.
+- [x] The font file's SHA-256 matches the value recorded in this spec. `grep -rn "fonts.googleapis\|fonts.gstatic" web/` finds nothing. The font request is same-origin (e2e). **2026-12-08:** `shasum -a 256` gives `3c9102…451b` (TTF) and `995c71…8a99` (OFL.txt), as in the provenance table; the grep (excluding `node_modules` and `dist`) prints nothing; `e2e/shell.spec.ts` "the font is Plus Jakarta Sans, loaded from the app origin" checks the face's status is `loaded` and every font request is `APP_ORIGIN/assets/PlusJakartaSans-wght-2.7.1-*.ttf`, in all three projects.
+- [x] No hex, `rgb()` or named colors in new shell CSS or TSX outside `tokens.css`: a grep over `web/src/shell`, `web/src/soon`, `web/src/i18n` and `web/src/theme` (excluding `tokens.css`) prints nothing. **2026-12-08:** over those folders plus `web/src/settings`: hex/`rgb(`/`hsl(`, named colors in CSS values, and `fill`/`stroke`/`color` attributes other than `none`/`currentColor` each print nothing; the same hex grep finds 23 values in `tokens.css`.
+- [x] `npm run licenses -- --check` exits 0, and the Licenses page lists "Plus Jakarta Sans 2.7.1" (OFL-1.1) with its text (unit or e2e). **2026-12-08:** exit 0; `licenses.test.tsx` "it lists the self-hosted font, Plus Jakarta Sans 2.7.1, with its OFL-1.1 text" passes.
 - [ ] Screenshots, taken with Playwright and not committed, with paths listed in the PR: desktop 1440 × 1000 and phone 390 × 844, each in English and Español, of `/clients`, `/statements`, `/more` (phone) and `/settings`. They're compared side by side with `Main.html`, `Statements.html` and `PhoneHome.html` rendered with outside requests blocked. Differences are listed in the PR.
 - [ ] Must not change: `git diff --name-only origin/main...HEAD` lists nothing under `web/src/ocr/`, `web/src/photo/`, `web/public/` or any owner-only path, and lane-scope passes.
-- [ ] Must not change: the capture, crop, legibility, CSV export and yearly archive e2e specs pass unchanged, apart from role-based selector updates listed in the PR.
+- [x] Must not change: the capture, crop, legibility, CSV export and yearly archive e2e specs pass unchanged, apart from role-based selector updates listed in the PR. **2026-12-08:** none of those spec files changed, and all pass in the final run, iPhone included. The only existing spec edited is `no-other-origin.spec.ts`, which now also visits the five new pages.
 - [ ] The reviewer and security-reviewer subagents ran, and their findings were fixed or answered in the PR.
 
 ## Open questions
