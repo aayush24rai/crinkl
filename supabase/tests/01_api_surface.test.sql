@@ -1,6 +1,6 @@
 -- API surface: tables, RLS on, exact grants, functions, policies, bucket settings.
 begin;
-select plan(102);
+select plan(104);
 
 select tables_are('public', array['firms', 'firm_members', 'clients', 'receipts', 'audit_log']);
 
@@ -20,7 +20,7 @@ select columns_are('public', 'firm_members', array['firm_id', 'user_id', 'create
 select columns_are('public', 'clients', array['id', 'firm_id', 'name', 'created_by', 'created_at']);
 select columns_are('public', 'receipts', array[
   'id', 'firm_id', 'client_id', 'vendor', 'receipt_date', 'total_cents', 'payment_method', 'card_last4',
-  'card_brand', 'status', 'storage_path', 'created_by', 'created_at', 'updated_at'
+  'card_brand', 'status', 'storage_path', 'created_by', 'created_at', 'updated_at', 'confirmed_at'
 ]);
 -- No vendor, amount or text column in the audit log.
 select columns_are('public', 'audit_log', array['id', 'firm_id', 'actor', 'table_name', 'row_id', 'action', 'at']);
@@ -74,6 +74,7 @@ from (values
   ('receipts', 'created_by', '{SELECT}'),
   ('receipts', 'created_at', '{SELECT}'),
   ('receipts', 'updated_at', '{SELECT}'),
+  ('receipts', 'confirmed_at', '{SELECT}'),
   ('audit_log', 'id', '{}'),
   ('audit_log', 'firm_id', '{}'),
   ('audit_log', 'actor', '{}'),
