@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-03 (keep-alive Worker code, #40). Before that, 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-08 (keep-alive Worker deployed; Release 1 backups become a monthly manual export; docs for #35 to #40; #30's licenses regenerated; #41 waits for the 14-day rule). Before that, 2026-12-03 (keep-alive Worker code, #40). Before that, 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -16,7 +16,7 @@ This is the single place to answer "where are we, and what's next?" Details live
   - Payment fields (#16, #15): method, card brand and card last 4 on receipts. #16 is the migration (columns, checks, backfill of confirmed rows to `unknown`, index, grants) and 47 pgTAP tests; #15 is the review screen, OCR prefill, in-memory card hints and archive filters.
   - Better receipt reading (#18, [spec](tasks/2026-12-01-web-ocr-quality.md)): a full-resolution OCR copy in memory, word confidence with "Check this" marks, total and date fixes, and the card rules (last 4 right after a brand; Amex means credit card when no other method word is on the receipt).
   - OCR parser fixes (#22, [spec](tasks/2026-12-01-web-ocr-parser-fixes.md)): a cut-short `AMERICAN EXPRES`, damaged `Total` labels, subtotal-only receipts, dates that start mid-word, vendor by median word confidence, and a guarded "$ read as 5" fix.
-  - Auto-crop (#23, [spec](tasks/2026-12-02-web-auto-crop.md)): the app finds the receipt in the photo, and OCR reads only that area. The stored photo stays whole unless staff crop by hand.
+  - Auto-crop (#23, [spec](tasks/2026-12-02-web-auto-crop.md)): the app finds the receipt in the photo, and OCR reads only that area. Since #38 the stored photo is cropped to the detected receipt too.
   - Help page (#24, [spec](tasks/2026-12-02-web-help-page.md)): `/help`, open without signing in, linked from the nav and the sign-in screen. No names or contact details.
   - Text limits (#25, [spec](tasks/2026-12-02-api-text-limits.md)) and form limits (#26, [spec](tasks/2026-12-02-web-form-limits.md)): firm and client names need a non-whitespace character and at most 200 characters; vendor at most 200. The forms trim, cap at 200, and show a plain message for a check-constraint error.
   - Edit conflict (#27, [spec](tasks/2026-12-02-web-edit-conflict.md)): a receipt save sends the loaded `updated_at`, so the second of two edits fails with "This was changed somewhere else" instead of overwriting.
@@ -27,9 +27,12 @@ This is the single place to answer "where are we, and what's next?" Details live
   - HEIC in Chrome and Edge (#33, [spec](tasks/2026-12-03-web-heic-chromium.md), [ADR 0017](decisions/0017-browser-heic-decoder.md)): a HEIC the browser can't decode is converted by libheif-js 1.23.5 in a same-origin worker, to an in-memory PNG. The upload is still the clean JPEG from `processPhoto`.
   - Legibility (#35, [spec](tasks/2026-12-03-web-legibility.md)): the stored photo is sized for about 8 px per mm on the receipt, and Confirm needs a ticked "The photo shows the whole receipt and every number is readable" check.
   - Licenses page (#36, [spec](tasks/2026-12-03-web-licenses.md)): `/licenses`, open without signing in, lists the third-party components shipped to the browser with their license texts. Help links to it and has the "Most Compatible" tip back.
-- **Retention and backups decided** ([ADR 0018](decisions/0018-record-retention-backups-archive.md), [spec](tasks/2026-12-03-retention-backups-adr.md)): stay on the free plan; a daily keep-alive and a weekly encrypted backup to R2 as Cloudflare Worker cron jobs; a storage watch at 70% of each free-plan limit; a firm-owned yearly archive per client; stored photos cropped to the detected receipt; the firm writes its retention policy. Nothing built yet.
+  - Cropped stored photo (#38, [spec](tasks/2026-12-03-web-crop-stored.md)): when the app finds the receipt and staff haven't cropped by hand, the stored photo is the receipt plus a 4% margin, sized for 8 px/mm on the paper. The whole photo is stored only when nothing is found or staff choose "Use whole photo". The outline before upload shows the kept area.
+  - Yearly archive (#39, [spec](tasks/2026-12-03-web-yearly-archive.md)): one ZIP per client per year of confirmed receipts, with `index.csv`, a README (the Rev. Proc. 97-22 §4.01(5) description) and `SHA256SUMS`. Chrome and Edge only.
+  - Keep-alive Worker (#40, [spec](tasks/2026-12-03-keep-alive-worker.md)): `workers/keep-alive/`, an owner-only path, with a `workers` CI job. Deployed by the owner on 2026-12-08 from `5f53eba` ([manual-config](manual-config.md#cloudflare-worker-keep-alive-adr-0018)).
+- **Retention and backups decided** ([ADR 0018](decisions/0018-record-retention-backups-archive.md), [spec](tasks/2026-12-03-retention-backups-adr.md)): stay on the free plan; a daily keep-alive and a weekly encrypted backup to R2 as Cloudflare Worker cron jobs; a storage watch at 70% of each free-plan limit; a firm-owned yearly archive per client; stored photos cropped to the detected receipt; the firm writes its retention policy. Built: the yearly archive (#39) and cropped photos (#38). The keep-alive was deployed 2026-12-08 (#40). **Changed 2026-12-08 (owner):** Release 1 backups are a monthly manual export ([runbook](runbook.md#monthly-ops-checklist)). The R2 backup Worker, the storage-watch Worker and the R2 restore drill move to the MVP, before the firm stops keeping paper receipts (R2 needs a card on file).
 - **Hosted:** the #10 migration is applied to `crinkl-pilot` (2026-11-29), the dashboard checklist is done (2026-11-29 and 2026-12-01), and the app is on Cloudflare Pages at `crinkl.pages.dev` ([manual-config.md](manual-config.md)). The owner's real-iPhone test passed on 2026-12-01 (OCR misread one date). The payment-fields migration (#16) was applied by hand on 2026-12-01, and the text-limits (#25) and blank-vendor (#28) migrations on 2026-12-02, after #26's web build was live. The project is in us-east-2 (Ohio), with an ICU `en_US.UTF-8` database locale. Routine ops are in the [runbook](runbook.md).
-- **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout (#17). Since 2026-12-02, `web` is a required check on `main`, and Cloudflare preview builds are off ([manual-config.md](manual-config.md)).
+- **CI:** #15 and #16 were merged with admin bypass on 2026-12-01 while their `web` jobs sat about 24 minutes in the Playwright browser install, which later finished; e2e then passed in CI ([journal](journal/2026-12-01.md)). The CI reliability PR ([spec](tasks/2026-12-01-ci-reliability-docs.md)) runs the `web` job in Playwright's pinned image with a 20-minute timeout (#17). Since 2026-12-02, `web` is a required check on `main`, and Cloudflare preview builds are off. `workers` (#40) is a required check too (verified 2026-12-08), and the Pages preview branch setting is None ([manual-config.md](manual-config.md)).
 - **Current goal:** a managed-services **pilot** for the firm by Tue 2026-12-01, decided 2026-11-29 ([journal](journal/2026-11-29.md)). The stack is [ADR 0015](decisions/0015-pilot-stack.md) (#8). The data and RLS contract is [docs/tasks/2026-11-29-pilot-contracts.md](tasks/2026-11-29-pilot-contracts.md) (#9).
 
 ## Release 1 done
@@ -47,12 +50,11 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - [x] CSV export (#31)
 - [x] Ops runbook ([runbook.md](runbook.md); #34, merged 2026-12-03)
 - [x] Licenses page, plus the "Most Compatible" tip on the help page (#36, merged 2026-12-03)
-- [ ] Weekly encrypted backup of files and data to R2, as a Cloudflare Worker cron job ([ADR 0018](decisions/0018-record-retention-backups-archive.md); until then the firm keeps the paper receipts)
-- [ ] Restore drill from an R2 backup, using the offline private key (ADR 0018)
-- [ ] Daily keep-alive as a Cloudflare Worker cron job, so the free-plan project doesn't pause after 7 days of low activity (ADR 0018). Code in #40 (`workers/keep-alive/`, [spec](tasks/2026-12-03-keep-alive-worker.md)), deployed by the owner from the [runbook](runbook.md#keep-alive-worker). Tick after deploy and two weeks without a pause warning.
-- [ ] Storage watch: warn at 700 MB of files and 350 MB of database (ADR 0018)
-- [ ] Yearly archive per client, built in the browser: photos, `index.csv`, `SHA256SUMS`, `README` (ADR 0018)
-- [ ] Stored photos cropped to the detected receipt plus a margin, keeping #35's sizing (ADR 0018)
+- [ ] Monthly manual backup: each client's current-year archive, `SHA256SUMS` verified, stored in owner-controlled encrypted storage ([runbook](runbook.md#monthly-ops-checklist); owner decision 2026-12-08, [ADR 0018](decisions/0018-record-retention-backups-archive.md)). Tick after the first monthly run. The firm keeps the paper receipts until the MVP's R2 backup runs.
+- [ ] Restore check: retrieve and decrypt a stored monthly export, then verify its `SHA256SUMS` (the R2 restore drill moves to the MVP)
+- [ ] Daily keep-alive as a Cloudflare Worker cron job, so the free-plan project doesn't pause after 7 days of low activity (ADR 0018). Code in #40 (`workers/keep-alive/`, [spec](tasks/2026-12-03-keep-alive-worker.md)), deployed by the owner on 2026-12-08 from `5f53eba` ([runbook](runbook.md#keep-alive-worker)). Tick once the first run is checked in the logs and there's been no pause warning through 2026-12-22.
+- [x] Yearly archive per client, built in the browser: photos, `index.csv`, `SHA256SUMS`, `README` (#39, merged 2026-12-03)
+- [x] Stored photos cropped to the detected receipt plus a margin, keeping #35's sizing (#38, merged 2026-12-03)
 - [ ] The firm's written retention policy: 10 years by default, longer for property records, the business reason, when a client leaves (ADR 0018; the firm writes it)
 - [ ] No-walkthrough usability test (synthetic or printed receipts only)
 - [ ] Onboard the firm with witnessed TOTP enrollment ([runbook](runbook.md#adding-staff))
@@ -93,6 +95,10 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 | crinkl #34 | Owner docs: #17 to #33 batch, Release 1 and 2, ops runbook |
 | crinkl #35 | Stored photos sized for legibility, photo check before confirming |
 | crinkl #36 | Public Licenses page and the "Most Compatible" tip |
+| crinkl #37 | Owner docs: ADR 0018 retention, backups and the yearly archive; `npm run licenses` |
+| crinkl #38 | Stored photo cropped to the detected receipt, sized on the paper |
+| crinkl #39 | Yearly archive ZIP of a client's confirmed receipts |
+| crinkl #40 | Keep-alive Cloudflare Worker (ADR 0018); `workers/**` owner-only |
 | agent-setup #1 | Commit and PR attribution off; incremental reviewers |
 
 ## Next steps, in order
@@ -115,7 +121,7 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
    - ✅ The two prefill rules added to the contract on 2026-12-01 were built in #18 (Amex with `DEBIT` leaves the method null).
 10. ✅ **OCR and pilot hardening** (#18 to #33): see Where things stand.
 11. ✅ **Licenses page and the "Most Compatible" tip** (#36).
-12. **Finish Release 1:** build ADR 0018 (Workers for keep-alive, backup and storage watch; the yearly archive; cropped stored photos), then the open items in [Release 1 done](#release-1-done), ending with onboarding the firm ([runbook](runbook.md#adding-staff)).
+12. **Finish Release 1:** ✅ the yearly archive (#39) and cropped stored photos (#38); the keep-alive deployed 2026-12-08 (#40), watched until 2026-12-22. Next: the first monthly ops checklist ([runbook](runbook.md#monthly-ops-checklist)), then the open items in [Release 1 done](#release-1-done), ending with onboarding the firm ([runbook](runbook.md#adding-staff)). The R2 backup Worker, the storage-watch Worker and the R2 restore drill are MVP work (owner, 2026-12-08).
 
 ## Pilot scope
 
@@ -132,7 +138,7 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - **Upload:** EXIF/GPS stripping is decided for the pilot (ADR 0015). ADR 0007's "original never touched" and ADR 0005 are revisited before the MVP.
 - **ADR 0010:** its lane table still says api is `api/` from Phase 5, web from Phase 6, and `lanes.yaml`. Add a note pointing to `lanes.toml` and ADR 0015.
 - **Phase 0.2 gaps:** the dependency-review CI job is not set up. Dependabot version updates are set up (2026-12-01).
-- **Dependabot:** revisit the open Dependabot alerts after 2026-12-13. After the CI PR merges, check the Dependabot tab for config errors, and that security updates still open for the Playwright packages (version updates for them are ignored and bumped by hand with the CI image digest).
+- **Dependabot:** #41 (cross-spawn 7.0.6 → 7.1.2, a security update) waits until 2026-12-13 for the 14-day rule; 7.1.2 was published 2026-11-29. #30 (the minor-and-patch group) had its licenses file regenerated on 2026-12-08 and awaits the owner's review. Revisit the open Dependabot alerts after 2026-12-13. After the CI PR merges, check the Dependabot tab for config errors, and that security updates still open for the Playwright packages (version updates for them are ignored and bumped by hand with the CI image digest).
 - **CI image:** Dependabot doesn't update `container.image` in `.github/workflows/ci.yml`. Bump the Playwright image tag and digest by hand whenever `@playwright/test` changes, and at least each quarter.
 - **OCR prefill hardening (web lane, propose to the owner):** prefer a masked last 4 over a brand-adjacent one, and reject a brand-adjacent match when OCR wraps a card number onto the next line (for example `DISCOVER 6011` with the rest of the number on the next line). Add synthetic tests.
 - **OCR findings to recheck on real iPhone photos** (2026-12-01, with the earlier engine): a logo read as junk letters beat the store name for vendor, and the masked `****…1234` run read as junk, so last 4 was never prefilled. Busy backgrounds are handled by auto-crop (#23).
@@ -161,15 +167,21 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
   - Measure HEIC decode time and memory on real iPhone photos in Chrome and Edge. The 0.3 s measured in e2e was on a flat synthetic image.
   - HEVC patent exposure is noted in ADR 0017; review it before any commercial deployment.
   - Keep `libheif-js` current with libheif security releases (14-day rule).
-- **npm audit (web, dev tooling, before #33):** `cross-spawn` (critical, Windows batch-file injection) and `minimatch` (moderate, see typescript-eslint above). Check whether Dependabot's alert covers `cross-spawn` and bump it.
+- **npm audit (web, dev tooling, before #33):** `cross-spawn` (critical, Windows batch-file injection), bumped by Dependabot's #41 once it is 14 days old (2026-12-13); and `minimatch` (moderate, see typescript-eslint above).
 - **#10 known gaps** (2026-11-29 journal): the confirm/delete race, and signed-URL expiry enforced only by the client. Text limits are done (#25), and the delete-marker test came with #16.
 - **Backups:** the mechanism is decided in [ADR 0018](decisions/0018-record-retention-backups-archive.md) (2026-12-03); ADR 0015 and 0007 carry notes. Follow-ups:
-  - **Least-privilege backup credentials** (owner, 2026-12-03): replace the service-role key in the backup Worker with credentials that can read but never change anything: Supabase S3 access keys for the files and a read-only database role for the rows. Supabase documents S3 access keys as full access to all buckets, bypassing RLS, so first check for scoped read-only keys; otherwise use an S3 session token from a dedicated backup user's JWT with read-only storage policies (ADR 0018).
-  - **CLAUDE.md rule 8:** add a line naming the backup Worker's secret as the one stated exception, which is also an exception to ADR 0015's Keys rule (owner-only file).
+  - **Moved to the MVP** (owner, 2026-12-08): the R2 backup Worker, the storage-watch Worker and the R2 restore drill, before the firm stops keeping paper receipts. Items marked (MVP) below belong to that work.
+  - **Monthly exports, open owner questions** (reviewer, 2026-12-08; see the [runbook](runbook.md#monthly-ops-checklist)):
+    - **Which years:** exporting only the current year misses prior-year receipts entered in January to April, and anything confirmed after the last run of a year. Export every year that changed since the last run?
+    - **Who signs in:** the export needs a firm member's account with MFA (RLS). Does the owner hold a membership in the firm, or does a staff member run it?
+    - **How long to keep exports:** keep only the latest, or N months. Deletion requests (runbook) must reach the exports too.
+    - **Privacy statement:** it must name the owner-held exports (the pilot's done-when).
+  - **Least-privilege backup credentials** (MVP; owner, 2026-12-03): replace the service-role key in the backup Worker with credentials that can read but never change anything: Supabase S3 access keys for the files and a read-only database role for the rows. Supabase documents S3 access keys as full access to all buckets, bypassing RLS, so first check for scoped read-only keys; otherwise use an S3 session token from a dedicated backup user's JWT with read-only storage policies (ADR 0018).
+  - **CLAUDE.md rule 8** (MVP): add a line naming the backup Worker's secret as the one stated exception, which is also an exception to ADR 0015's Keys rule (owner-only file).
   - ✅ **Worker code path:** `workers/**`, owner-only in `lanes.toml` and CODEOWNERS (#40).
-  - **Keep-alive activity unverified:** anon is denied (`42501`), and it isn't known whether that counts as activity. For two weeks after deploying, check the Supabase request counts and watch for the pause-warning email. If one arrives, the fallback is an api-lane PR with a dedicated keep-alive table and a narrow anon exception (ADR 0018).
-  - **Privacy statement:** name R2 as where encrypted backups live, and say deleted data leaves backups within 6 weeks.
-  - **Runbook, Deletion requests:** once backups run, note that deleted data stays in R2 backups for up to 6 weeks.
+  - **Keep-alive activity unverified:** anon is denied (`42501`), and it isn't known whether that counts as activity. Deployed 2026-12-08: the first 06:17 UTC run isn't checked yet (check in Observability → Logs for `keep-alive ok: 401 42501`, and that the trace doesn't record the `apikey` value). Until 2026-12-22, check the Supabase request counts and watch for the pause-warning email. If one arrives, the fallback is an api-lane PR with a dedicated keep-alive table and a narrow anon exception (ADR 0018).
+  - **Privacy statement** (MVP): name R2 as where encrypted backups live, and say deleted data leaves backups within 6 weeks.
+  - **Runbook, Deletion requests** (MVP): once R2 backups run, note that deleted data stays in R2 backups for up to 6 weeks.
 - **From #24 (Help):** `Verify`, `Waiting` and `ReceiptPage` still say "the owner", and `/verify` (where a user who lost their phone lands) has no Help link.
 - **From #25 and #28 (text checks):**
   - A name or vendor made only of zero-width spaces (U+200B) passes the checks. Only possible inside a firm; possibly reject invisible and format characters.
@@ -178,6 +190,8 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - **From #31 (CSV export):** record the hosted API max-rows setting in manual-config (the export is correct for any cap). Known limits: the file is unencrypted on the user's computer; formulas after leading whitespace or a full-width `＝` aren't escaped; offset paging can skip or repeat a row if a receipt is confirmed during an export of more than 1000 rows.
 - **From #32 (vendor pick):** `Store #1234` becomes the candidate `Store` (a short label-word list needs owner approval). Add the two receipts behind failures A and B to the private `truth.json` so `--vendor-reasons` counts them.
 - **From #23 (auto-crop):** bright backgrounds, tilted receipts and folds near an end give a box that is too big or cut; the timeout doesn't cancel a stuck decode; the wait per photo on a real iPhone isn't measured.
+- **From #35 and #38 (stored photo):** the real-iPhone memory check (a batch of about 10 photos at 48 MP, ideally on an older iPhone) is still open. A bad detection now crops the only stored copy; the safeguards are the kept-area outline and the photo check. Opening Crop and pressing Done without changes makes the kept area a manual crop, which drops density to about 6.3 px/mm on a long receipt. Recording the photo check in the database would be an api-lane and contract change (proposal only).
+- **From #39 (yearly archive):** api lane, a real `confirmed_at` column set by a trigger on confirm, after which the archive index gains it (D1); api lane, a range check on `receipt_date` (for example 2000 to next year), so a mistyped year can't fall outside every archive, with the same `min`/`max` on the web date field. Known limits: the ZIP is unencrypted on the user's computer; on links slower than about 300 kbit/s a signed URL can expire mid-batch, and the archive then stops; a photo response has no size cap (the bucket allows 2 MB only).
 - **From #29 (owner checks after merge):** `curl -sI` on a `/models/*.onnx` file shows the `Cache-Control` header (see the [runbook](runbook.md#post-deploy-header-checks)), and a real-iPhone OCR timing goes in the journal.
 
 ## Where things live

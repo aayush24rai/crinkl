@@ -18,7 +18,7 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
   - CodeQL: default setup on.
 - **Ruleset `main`** (id 28280822, active, targets the default branch):
   - Pull request required: 1 approval, code-owner review, dismiss stale approvals, approval of the most recent reviewable push.
-  - Required status checks `checks`, `data-files`, `gitleaks`, `lane-scope` and `web`, each pinned to the GitHub Actions app (integration_id 15368). The first four verified 2026-11-29 via the API; `web` added by the owner on 2026-12-02, and all five verified 2026-12-03 via the API.
+  - Required status checks `checks`, `data-files`, `gitleaks`, `lane-scope`, `web` and `workers`, each pinned to the GitHub Actions app (integration_id 15368). The first four verified 2026-11-29 via the API; `web` added by the owner on 2026-12-02, and all five verified 2026-12-03 via the API. `workers` (the keep-alive Worker's tests, #40) added by the owner, and all six verified 2026-12-08 via the API.
   - Block force pushes; restrict deletions.
   - Bypass: the Repository admin role, pull-request mode only.
 - **Ruleset `tags`** (active, targets all tags):
@@ -72,7 +72,7 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 
 - **Project:** `crinkl`, free plan. Build root `web/`.
 - **Production URL:** `crinkl.pages.dev`. Production deploys from `main` on every merge (confirmed by the owner, 2026-12-03).
-- **Preview builds:** disabled by the owner on 2026-12-02, so branches and PRs get no preview deployment.
+- **Preview builds:** disabled by the owner on 2026-12-02, so branches and PRs get no preview deployment. The preview branch setting is None (already set; recorded 2026-12-08).
 - **Environment:** the only key is the Supabase publishable (anon) key. Never the service-role key or the database password.
 
 ## Cloudflare Worker: keep-alive (ADR 0018)
@@ -81,4 +81,5 @@ Items marked _(verify)_ were set up but not confirmed by a check. Confirm them a
 - **Cron trigger:** `17 6 * * *` (daily, 06:17 UTC).
 - **Variables:** Text `SUPABASE_URL`; Secret `SUPABASE_PUBLISHABLE_KEY` (the publishable key only, never the service-role or secret key).
 - **Routes:** the `workers.dev` route and preview URLs are off. Workers Logs are on.
-- **Deployed version:** _(not deployed yet: record the commit and date after deploy)_.
+- **Deployed version:** `5f53eba` (#40), deployed by the owner on 2026-12-08 from the dashboard, with the code copied from `origin/main`. The settings above are as deployed: `workers.dev` route and preview URLs off, Workers Logs on, the cron trigger above, the publishable key as a Secret and the URL as Text.
+- **First run:** _(not checked yet)_. Check the first 06:17 UTC run in Observability → Logs ([runbook](runbook.md#keep-alive-worker)). The editor's Schedule test can't reach the Worker with the `workers.dev` route off.
