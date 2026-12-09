@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 2026-12-08, evening (#30, #42, #43 and #44 merged; #43's migration applied to `crinkl-pilot`; UI redesign PR 1 started in the web lane; the Release 2 spike report waits for ADR 0019; a signed-out landing page is planned). Before that, 2026-12-08 (keep-alive Worker deployed; Release 1 backups become a monthly manual export; docs for #35 to #40; #30's licenses regenerated; #41 waits for the 14-day rule). Before that, 2026-12-03 (keep-alive Worker code, #40). Before that, 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
+_Last updated: 2026-12-08, night (#48 and #49 merged: UI PR 1 and its polish with a searchable client switcher; the Pyodide feasibility test passed; pilot firm facts recorded in the brief, with proposals for an "Unreadable, verified by staff" path, an 80-client Clients table and deferring QuickBooks; #46 and #47 recorded). Before that, 2026-12-08, evening (#30, #42, #43 and #44 merged; #43's migration applied to `crinkl-pilot`; UI redesign PR 1 started in the web lane; the Release 2 spike report waits for ADR 0019; a signed-out landing page is planned). Before that, 2026-12-08 (keep-alive Worker deployed; Release 1 backups become a monthly manual export; docs for #35 to #40; #30's licenses regenerated; #41 waits for the 14-day rule). Before that, 2026-12-03 (keep-alive Worker code, #40). Before that, 2026-12-03 (ADR 0018: retention, backups and the yearly archive; #34, #35 and #36 recorded). Before that, 2026-12-03: owner docs batch for #17 to #33, Release 1 and Release 2, ops runbook. Before that, 2026-12-03: HEIC in Chrome and Edge. Before that, 2026-12-01: payment fields merged and applied; CI Playwright container, Dependabot version updates; OCR diagnostic and parser fixes. Update this file at the end of every session and after every merge._
 
 This is the single place to answer "where are we, and what's next?" Details live in the linked docs. A new chat or agent session should read this first.
 
@@ -106,6 +106,10 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 | crinkl #42 | Owner docs: #35 to #40, keep-alive deployed, monthly manual backup for Release 1, Rev. Proc. 97-22 §7 from the IRB |
 | crinkl #43 | `receipts.confirmed_at` and a `receipt_date` range check (api) |
 | crinkl #44 | Owner: UI redesign brief, mockups and the web lane spec for PR 1 (app shell) |
+| crinkl #46 | Owner docs: evening of 2026-12-08 |
+| crinkl #47 | Lane launcher: commit as crinkl-bot with a worktree-scoped identity |
+| crinkl #48 | UI redesign PR 1: app shell with sidebar and bottom tabs, design tokens, self-hosted font, Coming soon pages, English / Español |
+| crinkl #49 | Shell polish to match the mockups, and a searchable client switcher |
 | agent-setup #1 | Commit and PR attribution off; incremental reviewers |
 
 ## Next steps, in order
@@ -130,10 +134,15 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 11. ✅ **Licenses page and the "Most Compatible" tip** (#36).
 12. **Finish Release 1:** ✅ the yearly archive (#39) and cropped stored photos (#38); the keep-alive deployed 2026-12-08 (#40), watched until 2026-12-22. Next: the first monthly ops checklist ([runbook](runbook.md#monthly-ops-checklist)), then the open items in [Release 1 done](#release-1-done), ending with onboarding the firm ([runbook](runbook.md#adding-staff)). The R2 backup Worker, the storage-watch Worker and the R2 restore drill are MVP work (owner, 2026-12-08).
 13. **UI redesign** ([brief and mockups](design/2026-12-08-app-layout/)), in the web lane:
-    - **PR 1** ([spec](tasks/2026-12-08-web-app-shell.md)), started 2026-12-08 on `web/app-shell`: tokens, the self-hosted font, the app shell, Coming soon pages, and English / Español. Font, owner decision 2026-12-08: the release 2.7.1 TTF, because the release has no woff2. The spec's D3 still names the woff2, so the lane's PR should update it.
-    - **Then PR 2:** restyle the existing screens and move their strings.
-    - **After PR 1:** the signed-out landing page, which is designed, as its own web task.
+    - ✅ **PR 1** (#48, [spec](tasks/2026-12-08-web-app-shell.md)), merged 2026-12-08: tokens, the self-hosted font (the release 2.7.1 TTF), the app shell, Coming soon pages, and English / Español.
+    - ✅ **Shell polish** (#49, [spec](tasks/2026-12-08-web-app-shell-polish.md)), merged 2026-12-08: the shell matches the mockups, and the top-bar client switcher is searchable (filter ignoring case and accents, the 5 most recent clients first, keyboard support).
+    - **Then PR 2:** restyle the existing screens and move their strings. Proposed for PR 2 from the [pilot firm facts](brief.md#pilot-firm-facts-owner-2026-12-08) (owner, 2026-12-08; proposals, not decisions):
+      - the Clients page scales to 80 clients: a table instead of today's card list, keeping its name search;
+      - an "Unreadable, verified by staff" path, which needs a design first (see Deferred).
+    - **Next, now that PR 1 has merged:** the signed-out landing page, which is designed, as its own web task.
 14. **Release 2 (statements and matching):** the spike report is saved outside the repo. It's added with ADR 0019.
+    - **Pyodide feasibility test** (2026-12-08), on running the Python matching code in the browser: passed all 7 gates on desktop Chrome. Download 6.3 MB gzipped, cold start about 0.9 s, a 300 x 300 match in 17 ms at worst, and pdf.js read 300 of 300 statement lines. The results (`RESULTS.md`) and a reviewer follow-up list (`NEXT.md`) are outside the repo, in the owner's scratch folder, and come in with ADR 0019.
+    - **Fit with the firm** (proposal, owner 2026-12-08): PDF statement upload plus matching fits how the firm works today. Proposed: defer QuickBooks integration, because the firm's edition is probably QuickBooks Desktop (to confirm), which has no cloud REST API like QuickBooks Online's. At most, a Desktop-importable export later.
 
 ## Pilot scope
 
@@ -146,7 +155,7 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - **Lane-scope:**
   - Attribute bot commits by who pushed them, or by signed commits. The committer field is free text.
   - **The shared `.git/config` is writable by a lane and never checked** (security reviewer, 2026-12-08, medium, not confirmed by a test). A lane session can run `git config` without `--worktree`, which writes to the shared config. The deny rules don't match that form, and the reuse check reads only `config.worktree`. That config could then run lane-chosen code as the owner: the launcher's `git -C "$main"` calls run without the `core.fsmonitor`/`core.hooksPath` overrides, and a `filter.*.clean` command could run during `g diff`. The owner's own git commands read the same config. Fix direction: check `$common/config` against an allowlist or snapshot on every launch, and run the `$main` calls with the same overrides. Record it in ADR 0013 (Phase 0.3 PR E).
-  - **Lane commits carry the owner's git identity: fix in an owner PR (open, 2026-12-08).** Before it, lane commits took the owner's global identity (#43 and earlier lane PRs; [2026-12-08 journal](journal/2026-12-08.md)).
+  - **Lane commits carry the owner's git identity: fixed in #47 (merged 2026-12-08).** Before it, lane commits took the owner's global identity (#43 and earlier lane PRs; [2026-12-08 journal](journal/2026-12-08.md)).
     - `tools/lane-session.sh` sets a worktree-scoped `user.name` (crinkl-bot) and `user.email` (the bot's noreply address, built from the token's account id) on every run.
     - It checks the identity git will actually use with `git var`, so an `author.*` or `committer.*` key can't win.
     - It first clears git identity, config and repository variables from the owner's shell.
@@ -164,7 +173,12 @@ Release 1 is the capture product: everything built for the pilot, plus what the 
 - **OCR prefill hardening (web lane, propose to the owner):** prefer a masked last 4 over a brand-adjacent one, and reject a brand-adjacent match when OCR wraps a card number onto the next line (for example `DISCOVER 6011` with the rest of the number on the next line). Add synthetic tests.
 - **OCR findings to recheck on real iPhone photos** (2026-12-01, with the earlier engine): a logo read as junk letters beat the store name for vendor, and the masked `****…1234` run read as junk, so last 4 was never prefilled. Busy backgrounds are handled by auto-crop (#23).
 - **PP-OCR follow-ups** ([ADR 0016](decisions/0016-browser-ocr-paddleocr.md), [spec](tasks/2026-12-02-web-paddle-ocr.md)): time and memory per receipt on a real iPhone; cache headers for `/assets/*` (the hashed ONNX Runtime wasm, 14.8 MB); per-character confidence instead of per-box; benchmark detection sizes rounded to 32 against the official 128.
-- **Pilot firm notes** (2026-12-01): staff use iPhones; receipts are a mix of cash and card; expect hundreds of receipts. They upload from Chrome and Edge on computers.
+- **Pilot firm notes** (2026-12-01): staff use iPhones; receipts are a mix of cash and card; expect hundreds of receipts. They upload from Chrome and Edge on computers. More facts from 2026-12-08 are in the [brief](brief.md#pilot-firm-facts-owner-2026-12-08).
+- **"Unreadable, verified by staff" path** (proposal, owner 2026-12-08; backlog for UI PR 2 or Release 2): some receipts can't be read, and staff work them out from other evidence. Today Confirm needs the "every number is readable" check, which blocks them.
+  - **Design needed:** the photo is kept; values come from other evidence; a note is required; a clear flag shows in exports, the yearly archive and matching. The design should also say whether the paper is kept, given Rev. Proc. 97-22 §4.01(3).
+  - **Records it touches:** an api-lane column or status, and the pilot contract (owner-only).
+  - **Today:** the on-screen hint says to delete an unreadable receipt and take the photo again. Drafts aren't in the CSV export, the yearly archive or the monthly backup, so leaving these receipts as drafts isn't a safe workaround.
+- **Open questions for the firm** (2026-12-08): the QuickBooks edition (Desktop or Online); whether old binders should be digitized (affects storage; ADR 0020, a draft in #50); how many staff will use Crinkl.
 - **From #16 (security reviewer, low):** check that `log_parameter_max_length_on_error` is 0 on the hosted project, so a rejected write in the SQL Editor doesn't log row values.
 - **From #15, owner decisions still open:** card last 4 in the archive URL (`?last4=`, like `?vendor=`), and clearing in-memory card hints on sign-out.
 - **Stale text outside the docs PR:** `README.md` still calls `api/` the FastAPI backend; `src/crinkl/CLAUDE.md` and `evals/CLAUDE.md` don't list `supabase/` among denied paths.
