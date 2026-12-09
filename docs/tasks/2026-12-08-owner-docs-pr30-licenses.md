@@ -168,7 +168,7 @@ The reviewer asked for changes: 1 blocker, 6 should-fixes and 8 nits. What was d
 - [x] Privacy: the added lines contain no Supabase key (publishable or secret prefix followed by key characters), no Supabase project hostname, no Worker hostname URL, and no email address or firm name. Evidence: a grep for those patterns over the added lines finds nothing apart from this line's own description (re-run 2026-12-08 after the reviewer fixes).
 - [x] `uv run pre-commit run --all-files` passes. Evidence: ruff check and format passed, secrets passed, data-file block skipped (no files), after the reviewer fixes.
 - [x] The reviewer subagent ran once, and its findings were fixed or answered in the PR. Evidence: one run, CHANGES NEEDED (1 blocker, 6 should-fix, 8 nits). Fixes and the open owner questions are under "After the reviewer".
-- [ ] The PR is open from `owner/docs-2026-12-08`, `main` is untouched (`git log origin/main -1` is still `5f53eba`), and the commit has no trailers.
+- [x] The PR is open from `owner/docs-2026-12-08`, `main` is untouched (`git log origin/main -1` is still `5f53eba`), and the commit has no trailers. Evidence: #42 is open from `owner/docs-2026-12-08`; `origin/main` is still `5f53eba`; the commit message has no trailer.
 
 ## Open questions
 None. Resolved by the owner on 2026-12-08:
